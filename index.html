@@ -221,7 +221,6 @@ function monthPlan(v,y,m){
   if(i<0){let b=1e9;for(let k=e;k<weeks.length;k++){const r=load[k].length/(weeks[k].days.length||.1);if(r<b){b=r;i=k}}}
   load[i].push(x);
  }
- for(let k=0;k<weeks.length;k++){const need=MIN_DIA*weeks[k].days.length,ins=new Set(load[k].map(x=>x.c.id));for(const x of cl){if(load[k].length>=need)break;if(!ins.has(x.c.id)){load[k].push({...x,extra:1});ins.add(x.c.id)}}}
  const out={weeks:weeks.map((w,i)=>{const L=load[i].sort((a,b)=>b.s-a.s);return{mon:w.mon,days:w.days,items:L.map((x,n)=>({id:x.c.id,dia:w.days.length?dk(w.days[n%w.days.length]):dk(w.mon)}))}})};
  mpCache.set(key,out);return out;
 }
@@ -238,7 +237,7 @@ const planKey=(v,w)=>v+'_'+dk(w);
 function getPlan(v,w){const d=planos[planKey(v,w)];return d?{doc:d,itens:(d.itens||[]).filter(x=>byId.has(x.id))}:{doc:null,itens:suggest(v,w)}}
 
 const SB_URL='https://mmvltvydlmgxbhhnmjij.supabase.co',SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1tdmx0dnlkbG1neGJoaG5tamlqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzMTQ3MjIsImV4cCI6MjExMTg5MDcyMn0.A8TCYqO1agR2uUevBLmXnJ4iJKOnlq68U_0yRUjuP4A';
-const MIN_DIA=15;
+const MIN_DIA=15,PLANO_DIA=20,CONV=.10;
 let loadedAll=false,sb=null,me=null,perfis=[],syncT=null;
 const hp=new URLSearchParams(location.hash.slice(1)),convite=hp.get('convite'),convTipo=hp.get('tipo')==='recovery'?'recovery':'invite';
 function setData(rows){C=[];byId.clear();byV.clear();mpCache.clear();for(const r of rows){const c={id:r.id,nome:r.nome,tipo:r.tipo,mun:r.mun,uf:r.uf,vend:r.vend,classe:r.classe,status:r.status,grupo:r.grupo,ultVisita:r.ult_visita||'',ultCompra:r.ult_compra||'',nCompras:r.n_compras||0,fat:+r.fat||0,vUlt:+r.v_ult||0,prodUlt:r.prod_ult||'',ciclo:r.ciclo||0,rkFreq:r.rk_freq||0,rkFat:r.rk_fat||0,saldo:+r.saldo||0,ticket:+r.ticket||0,baseEm:r.base_em||''};C.push(c);byId.set(c.id,c);if(!byV.has(c.vend))byV.set(c.vend,[]);byV.get(c.vend).push(c)}}
@@ -302,16 +301,16 @@ function todo(cur,w,days,it,P,falta){
  const L=[];
  if(cur){
   const td=it.filter(x=>x.dia===hoje);
-  if(days.some(d=>dk(d)===hoje))L.push(li('',`Hoje: ${td.length} clientes na agenda`,`Mínimo de ${MIN_DIA} visitas. Lance cada visita no Protheus: o resultado aparece no Painel Comercial`));
+  if(days.some(d=>dk(d)===hoje))L.push(li('',`Hoje: ${td.length} clientes na agenda`,`Visita = conseguir contato com o cliente. Lance cada visita no Protheus: o resultado aparece no Painel Comercial`));
   const R=real(vend,w);
   if(M)L.push(li(R?(R.valor>=M.valor?'ok':'bad'):'',`Meta da semana: ${kfmt(M.valor)}${M.kits?' e '+M.kits+' kits':''}`,R?`Vendido ${kfmt(R.valor)} até ${fdm(pd(R.data))} · `+(R.valor>=M.valor?'meta batida':'GAP de '+kfmt(M.valor-R.valor)):'O vendido aparece após a leitura do Painel Comercial'));
-  if(R)L.push(li(R.visitas>=MIN_DIA*R.dias?'ok':'bad',`Visitas lançadas no Protheus: ${R.visitas} de ${MIN_DIA*R.dias}`,`Mínimo de ${MIN_DIA} por dia · ${R.dias} dias úteis até ${fdm(pd(R.data))}`));
+  if(R)L.push(li(R.visitas>=MIN_DIA*R.dias?'ok':'bad',`Visitas com contato: ${R.visitas} de ${MIN_DIA*R.dias}`,`Meta de ${MIN_DIA} visitas por dia, lançadas no Protheus · ${R.dias} dias úteis até ${fdm(pd(R.data))}`));
   L.push(li('',`Comece pelas prioridades`,prio));
   const nx=add(w,7),Pn=planos[planKey(vend,nx)],[sk,st]=stat(Pn,nx);
   L.push(li(Pn&&Pn.status==='enviado'?'ok':now()>prazo(nx)?'bad':'',`Enviar o plano da semana de ${fdm(nx)} até sexta ${fdm(prazo(nx))}, 16h`,st));
  }else{
-  L.push(li(falta.length?'bad':'ok',`Mínimo de ${MIN_DIA} contatos por dia`,falta.length?'Faltam contatos em: '+falta.map(([d,n])=>DN[(d.getDay()+6)%7]+' ('+n+')').join(', '):`Todos os ${days.length} dias atendem o mínimo`));
-  if(M)L.push(li(pt>=M.valor?'ok':'bad',`Cobrir a meta da semana: ${kfmt(M.valor)}${M.kits?' e '+M.kits+' kits':''}`,`Potencial dos contatos planejados: ${kfmt(pt)} (ticket médio)`));
+  L.push(li('ok',`${it.length} clientes da sua carteira nesta semana (cerca de ${days.length?Math.round(it.length/days.length):0} por dia)`,false?''+falta.map(([d,n])=>DN[(d.getDay()+6)%7]+' ('+n+')').join(', '):`A carteira inteira é distribuída ao longo do mês. Ajuste os dias se precisar`));
+  if(M)L.push(li('',`Meta da semana: ${kfmt(M.valor)}${M.kits?' e '+M.kits+' kits':''}`,'Dividida pelo ticket médio dos clientes da semana'));
   L.push(li('',`Conferir as prioridades`,prio));
   L.push(li(P.doc&&P.doc.status==='enviado'?'ok':now()>prazo(w)?'bad':'',`Enviar até sexta ${fdm(prazo(w))}, 16h`,stat(P.doc,w)[1]));
  }
@@ -322,16 +321,16 @@ function vSemana(){
  const cur=wkMode==='atual',w=cur?curMon():add(curMon(),7),days=wDays(w).filter(d=>!FER.has(dk(d))),P=getPlan(vend,w),it=P.itens;
  const [sk,st]=stat(P.doc,w),hj=dk(now());
  if(daySel>=5)daySel=0;
- const falta=days.map(d=>[d,it.filter(x=>x.dia===dk(d)).length]).filter(x=>x[1]<MIN_DIA);
+ const falta=[];
  const wd=wDays(w);if(cur&&!vSemana._set){const ti=wd.findIndex(d=>dk(d)===hj);if(ti>=0)daySel=ti;vSemana._set=1}
  const dsel=wd[daySel],dh=FER.has(dk(dsel)),L=it.filter(x=>x.dia===dk(dsel)).sort((x,y)=>score(byId.get(y.id)||{},now())-score(byId.get(x.id)||{},now()));
- const tabs=`<div class="dtabs">${wd.map((d,i)=>{const n=it.filter(x=>x.dia===dk(d)).length,ho=FER.has(dk(d));return `<button data-day="${i}" class="${i===daySel?'on':''}${cur&&dk(d)===hj?' hj':''}"><span>${cur&&dk(d)===hj?'Hoje':DN[i].slice(0,3)} ${fdm(d)}</span><small class="${!cur&&!ho&&n<MIN_DIA?'low':''}">${ho?'feriado':n+' clientes'}</small></button>`}).join('')}</div>`;
+ const tabs=`<div class="dtabs">${wd.map((d,i)=>{const n=it.filter(x=>x.dia===dk(d)).length,ho=FER.has(dk(d));return `<button data-day="${i}" class="${i===daySel?'on':''}${cur&&dk(d)===hj?' hj':''}"><span>${cur&&dk(d)===hj?'Hoje':DN[i].slice(0,3)} ${fdm(d)}</span><small class="${false?'low':''}">${ho?'feriado':n+' clientes'}</small></button>`}).join('')}</div>`;
  const cols=tabs+(dh?'<div class="empty">Feriado</div>':`<div class="tbl"><div class="scroll"><table class="stack agenda"><thead><tr><th class="r">#</th><th>Cliente</th><th>Cidade</th><th>Classe · recompra</th><th class="r">Última compra</th><th class="r">Ticket médio</th><th class="r">Em aberto</th>${cur?'':'<th>Dia · remover</th>'}</tr></thead><tbody>${L.map((x,i)=>rowH(x,cur,days,i)).join('')||`<tr><td colspan="8" class="empty">Nenhum cliente neste dia.${cur?'':' Use a busca acima para adicionar.'}</td></tr>`}</tbody></table></div></div>`);
  return `<div class="bar"><div class="seg"><button data-wk="atual" class="${cur?'on':''}">Agenda desta semana</button><button data-wk="prox" class="${cur?'':'on'}">Planejar a próxima · ${fdm(add(curMon(),7))}</button></div>
  ${cur?'':`<span class="chip ${sk}">${esc(st)}</span>`}
- <div style="display:flex;gap:8px;flex-wrap:wrap">${P.doc&&!cur?'<button class="btn" id="reset">Voltar à sugestão</button>':''}${cur?'':`<button class="btn pri" id="send"${readonly||falta.length?' disabled title="Mínimo de '+MIN_DIA+' contatos por dia"':''}>${P.doc&&P.doc.status==='enviado'?'Reenviar plano':'Enviar plano'}</button>`}</div></div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap">${P.doc&&!cur?'<button class="btn" id="reset">Voltar à sugestão</button>':''}${cur?'':`<button class="btn pri" id="send"${readonly?' disabled':''}>${P.doc&&P.doc.status==='enviado'?'Reenviar plano':'Enviar plano'}</button>`}</div></div>
  ${todo(cur,w,days,it,P,falta)}
- <div class="stats">${(()=>{const M=metaSem(vend,w),pt=it.reduce((s,x)=>s+tk(x.id),0);const R=real(vend,w);return M?`<div class="stat"><small>Meta da semana${M.kits?' · '+M.kits+' kits':''}</small><b>${kfmt(M.valor)}</b></div>${R?`<div class="stat"><small>Vendido na semana · Painel Comercial ${fdm(pd(R.data))}</small><b>${kfmt(R.valor)}</b><div style="font-size:14px">${gapH(M,R)}</div></div>`:''}<div class="stat"><small>Potencial dos contatos (ticket médio)</small><b>${kfmt(pt)}</b><div class="meter"><i style="width:${Math.min(100,M.valor?pt/M.valor*100:0)}%;background:${pt>=M.valor?'#6fae2a':'var(--coral)'}"></i></div></div>`:`<div class="stat"><small>Potencial dos contatos (ticket médio)</small><b>${kfmt(pt)}</b></div>`})()}<div class="stat"><small>Contatos planejados</small><b>${it.length}</b></div><div class="stat"><small>Média por dia</small><b>${days.length?Math.round(it.length/days.length):0}</b></div><div class="stat"><small>Reagendados</small><b>${it.filter(x=>x.reag).length}</b></div>${cur?(()=>{const R=real(vend,w);return R?`<div class="stat"><small>Visitas lançadas · Protheus</small><b>${R.visitas}</b></div><div class="stat"><small>Pedidos · Painel Comercial</small><b>${R.pedidos}</b></div>`:''})():`<div class="stat"><small>Em janela ideal</small><b>${it.filter(x=>byId.get(x.id)&&faixa(byId.get(x.id),now()).f==='Janela ideal').length}</b></div>`}</div>
+ <div class="stats">${(()=>{const M=metaSem(vend,w),pt=it.reduce((s,x)=>s+tk(x.id),0);const R=real(vend,w);return M?`<div class="stat"><small>Meta da semana${M.kits?' · '+M.kits+' kits':''}</small><b>${kfmt(M.valor)}</b></div>${R?`<div class="stat"><small>Vendido na semana · Painel Comercial ${fdm(pd(R.data))}</small><b>${kfmt(R.valor)}</b><div style="font-size:14px">${gapH(M,R)}</div></div>`:''}`:''})()}<div class="stat"><small>Contatos planejados</small><b>${it.length}</b></div><div class="stat"><small>Clientes por dia</small><b>${days.length?Math.round(it.length/days.length):0}</b></div><div class="stat"><small>Reagendados</small><b>${it.filter(x=>x.reag).length}</b></div>${cur?(()=>{const R=real(vend,w);return R?`<div class="stat"><small>Visitas com contato</small><b>${R.visitas}</b></div><div class="stat"><small>Pedidos · Painel Comercial</small><b>${R.pedidos}</b></div>`:''})():`<div class="stat"><small>Em janela ideal</small><b>${it.filter(x=>byId.get(x.id)&&faixa(byId.get(x.id),now()).f==='Janela ideal').length}</b></div>`}</div>
  ${cur?'':`<div class="bar"><div class="add"><input id="q" placeholder="Adicionar cliente: nome, código ou cidade" autocomplete="off"><div class="sug" id="sug" hidden></div></div></div>`}
  ${cols}`;
 }
@@ -358,10 +357,10 @@ function vVendas(){
   <div class="stat"><small>Ritmo</small><b style="color:${cor}">${meta?Math.round(ritmo*100)+'%':'—'}</b><div style="font-size:13px;color:var(--mut)">${meta?(ritmo>=1?'à frente do esperado':'abaixo do esperado ('+kfmt(esper)+')'):''}</div></div>
   <div class="stat"><small>Preciso vender por dia útil</small><b>${meta&&gap?kfmt(porDia):'—'}</b><div style="font-size:13px;color:var(--mut)">${falta} dias úteis restantes</div></div>
   <div class="stat"><small>Pedidos no mês</small><b>${ped}</b><div style="font-size:13px;color:var(--mut)">ticket ${ped?kfmt(vd/ped):'—'}</div></div>
-  <div class="stat"><small>Visitas no mês · Protheus</small><b class="${vis<MIN_DIA*pass?'low':''}">${vis}</b><div style="font-size:13px;color:var(--mut)">esperado ${MIN_DIA*pass} (${MIN_DIA} por dia)</div></div>
+  <div class="stat"><small>Visitas com contato no mês</small><b class="${vis<MIN_DIA*pass?'low':''}">${vis}</b><div style="font-size:13px;color:var(--mut)">esperado ${MIN_DIA*pass} (${MIN_DIA} por dia)</div></div>
  </div>
  <h3 style="font-size:20px;margin:18px 0 8px">Semana a semana</h3>
- <div class="tbl" style="margin-bottom:16px"><div class="scroll"><table class="stack"><thead><tr><th>Semana</th><th class="r">Meta</th><th class="r">Vendido</th><th class="r">GAP</th><th class="r">Pedidos</th><th class="r">Visitas</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+ <div class="tbl" style="margin-bottom:16px"><div class="scroll"><table class="stack"><thead><tr><th>Semana</th><th class="r">Meta</th><th class="r">Vendido</th><th class="r">GAP</th><th class="r">Pedidos</th><th class="r">Visitas c/ contato</th></tr></thead><tbody>${rows}</tbody></table></div></div>
  ${ev?`<h3 style="font-size:20px;margin:18px 0 8px">Evolução do vendido no mês</h3><div class="tbl" style="padding:14px;display:grid;gap:8px">${ev}</div>`:''}`;
 }
 function vMes(){
@@ -406,7 +405,7 @@ function ranking(a){
  const bar=p=>`<div class="meter" style="min-width:80px"><i style="width:${Math.min(100,(p||0)*100)}%;background:${(p||0)>=1?'#6fae2a':'var(--top)'}"></i></div>`;
  return `<h2 style="font-size:26px;margin:4px 0 6px">Ranking da equipe · ${MES[th.getMonth()]} ${th.getFullYear()}</h2>
  <p style="color:var(--mut);margin:0 0 12px">Vendido pela aba Vendas do Painel Comercial e visitas pela VIS CON TI${lido?', leitura de '+fd(pd(lido)):''}. Equipe: ${kfmt(tv)} de ${kfmt(tm)} (${tm?Math.round(tv/tm*100):0}%) · GAP do mês ${kfmt(Math.max(0,tm-tv))}.</p>
- <div class="tbl" style="margin-bottom:18px"><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Vendedor</th><th class="r">Meta mês</th><th class="r">Vendido mês</th><th>% da meta</th><th class="r">GAP mês</th><th class="r">Meta semana ${fdm(a)}</th><th class="r">Vendido semana</th><th class="r">GAP semana</th><th class="r">Visitas semana</th></tr></thead><tbody>
+ <div class="tbl" style="margin-bottom:18px"><div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Vendedor</th><th class="r">Meta mês</th><th class="r">Vendido mês</th><th>% da meta</th><th class="r">GAP mês</th><th class="r">Meta semana ${fdm(a)}</th><th class="r">Vendido semana</th><th class="r">GAP semana</th><th class="r">Visitas c/ contato</th></tr></thead><tbody>
  ${L.map((x,i)=>`<tr class="click" data-go="${esc(x.v.cod)}"><td>${i+1}</td><td><b>${esc(x.v.nome)}</b></td><td class="r">${x.meta?kfmt(x.meta):'<span style="color:var(--mut)">sem meta</span>'}</td><td class="r">${kfmt(x.vend)}</td><td>${x.pct===null?'—':Math.round(x.pct*100)+'%'+bar(x.pct)}</td><td class="r">${x.meta?(x.gap>0?`<span class="low">${kfmt(x.gap)}</span>`:'<span style="color:#4f8f1c;font-weight:700">batida</span>'):'—'}</td><td class="r">${x.M?kfmt(x.M.valor):'—'}</td><td class="r">${x.R?kfmt(x.R.valor):'—'}</td><td class="r">${x.M&&x.R?gapH(x.M,x.R):'—'}</td><td class="r">${x.R?`<span class="${x.R.visitas<MIN_DIA*x.R.dias?'low':''}">${x.R.visitas}/${MIN_DIA*x.R.dias}</span>`:'—'}</td></tr>`).join('')}
  </tbody></table></div></div>`;
 }
@@ -458,7 +457,7 @@ async function loadAll(){
 }
 async function loadAcomp(){const {data}=await sb.from('acompanhamento').select('*').order('data');acomp={};for(const r of data||[])(acomp[r.vend]||(acomp[r.vend]=[])).push({data:r.data,mes:r.mes,valor:+r.valor||0,visitas:r.visitas||0,pedidos:r.pedidos||0})}
 async function loadAcessos(){const {data:p}=await sb.from('perfis').select('*');perfis=p||[];const {data:a}=await sb.from('autorizados').select('*').order('criado_em');autor=a||[]}
-async function loadMetas(){const {data}=await sb.from('metas').select('*');metas={};for(const r of data||[])metas[r.vend+'_'+r.mes]={valor:+r.valor||0,kits:+r.kits||0}}
+async function loadMetas(){const {data}=await sb.from('metas').select('*');metas={};mpCache.clear();for(const r of data||[])metas[r.vend+'_'+r.mes]={valor:+r.valor||0,kits:+r.kits||0}}
 async function loadPlans(){const {data,error}=await sb.from('planos').select('*').gte('semana',dk(add(curMon(),-14)));if(error)return;
  const keep={};for(const[k,v]of Object.entries(wq))if(v.busy||v.next)keep[k]=planos[k];
  planos={};for(const r of data)planos[r.vend+'_'+r.semana]=toPlan(r);Object.assign(planos,keep);
@@ -526,7 +525,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,tr.
  else if(t.dataset.day){daySel=+t.dataset.day;render()}
  else if(t.dataset.act==='rm'){const id=t.closest('.card,tr[data-id]').dataset.id;edit(it=>{const i=it.findIndex(y=>y.id===id);if(i>=0)it.splice(i,1)})}
  else if(t.dataset.addc){const id=t.dataset.addc,d=t.dataset.addd;edit(it=>{if(!it.some(y=>y.id===id))it.push({id,dia:d,res:''})});const i=wDays(curW()).findIndex(x=>dk(x)===d);if(i>=0)daySel=i;render()}
- else if(t.id==='send'){const w=curW(),P=getPlan(vend,w);if(wDays(w).filter(d=>!FER.has(dk(d))).some(d=>P.itens.filter(x=>x.dia===dk(d)).length<MIN_DIA)){note('Cada dia precisa de no mínimo '+MIN_DIA+' contatos antes de enviar.');return}save(vend,w,P.itens,{status:'enviado',enviadoEm:new Date().toISOString()})}
+ else if(t.id==='send'){const w=curW(),P=getPlan(vend,w);save(vend,w,P.itens,{status:'enviado',enviadoEm:new Date().toISOString()})}
  else if(t.id==='reset'){const w=curW(),k=planKey(vend,w);delete planos[k];render();await sb.from('planos').delete().eq('vend',vend).eq('semana',dk(w))}
  else if(t.dataset.m){mesOff+=+t.dataset.m;render()}
  else if(t.dataset.src){cart.src=t.dataset.src;poolRes=null;render()}
