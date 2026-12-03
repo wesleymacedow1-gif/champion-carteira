@@ -57,6 +57,7 @@ button{cursor:pointer}
   <nav class="tabs" id="tabs">
    <a href="#semana" data-v="semana">Semana</a>
    <a href="#mes" data-v="mes">Plano do mês</a>
+   <a href="#vendas" data-v="vendas">Vendas</a>
    <a href="#carteira" data-v="carteira">Carteira</a>
    <a href="#gestor" data-v="gestor" id="tabG" hidden>Gestor</a>
    <a href="#sair" id="sair" style="margin-left:auto" hidden>Sair</a>
@@ -110,6 +111,16 @@ main{padding:18px 0 48px}
 .card select{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:5px 6px;font-size:13px;min-height:34px}
 .card .x{border:1px solid var(--line);background:none;border-radius:8px;width:34px;min-height:34px;color:var(--mut)}
 .daytabs{display:none}
+.dtabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.dtabs button{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:10px 8px;text-align:left;display:grid;gap:2px;min-height:56px}
+.dtabs button span{font-weight:800;font-family:"Red Hat Display",sans-serif;font-size:16px}
+.dtabs button small{color:var(--mut);font-size:13px}
+.dtabs button.on{background:var(--top);border-color:var(--top);color:#fff}
+.dtabs button.on small{color:#d5dbf2}
+.dtabs button.hj:not(.on){outline:2px solid var(--top)}
+table.agenda td{vertical-align:middle}
+table.agenda tr.vis td{background:color-mix(in srgb,#6fae2a 10%,transparent)}
+@media(max-width:600px){.dtabs{grid-template-columns:repeat(5,minmax(64px,1fr));overflow-x:auto}.dtabs button span{font-size:14px}}
 .todo{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--top);border-radius:14px;padding:14px 16px;margin-bottom:14px}
 .todo h2{font-size:22px;margin-bottom:8px}
 .todo ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px 18px}
@@ -272,6 +283,11 @@ function header(){
  $('#tabG').hidden=!owner;
  for(const a of document.querySelectorAll('#tabs a'))a.classList.toggle('on',a.dataset.v===view);
 }
+function rowH(it,cur,days,i){
+ const c=byId.get(it.id);if(!c)return'';const f=faixa(c,now()),u=pd(c.ultCompra),dias=u?Math.round((now()-u)/DAY):null,ok=cur&&visto(c,it),pool=c.vend!==vend;
+ const dsel=days.map(d=>`<option value="${dk(d)}"${dk(d)===it.dia?' selected':''}>${DN[(d.getDay()+6)%7].slice(0,3)} ${fdm(d)}</option>`).join('');
+ return `<tr data-id="${esc(it.id)}" class="${ok?'vis':''}"><td class="r" style="color:var(--mut)">${i+1}</td><td><b>${esc(c.nome)}</b>${ok?` <span class="tag" style="background:#6fae2a;color:#fff">visitado ${fdm(pd(c.ultVisita))}</span>`:''}${it.reag?' <span class="tag">reagendado</span>':''}${pool?` <span class="tag" style="background:var(--top);color:#fff">${esc((POOL.find(x=>x.cod===c.vend)||{}).nome||'')}</span>`:''}<br><span style="color:var(--mut);font-size:13px">${esc(c.id)}</span></td><td>${esc(c.mun)}/${esc(c.uf)}</td><td><span class="tag t-${esc(c.classe)}">${esc(c.classe.toLowerCase())}</span> <span class="tag ${f.k}">${esc(f.f)}</span></td><td class="r">${u?fd(u)+'<br><span style="color:var(--mut);font-size:13px">'+dias+' dias</span>':'—'}</td><td class="r">${brl.format(c.ticket||0)}</td><td class="r">${c.saldo?'<b style="color:var(--coral)">'+brl.format(c.saldo)+'</b>':'—'}</td>${cur?'':`<td style="white-space:nowrap"><select data-act="dia" aria-label="Dia" style="border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:5px 6px;font-size:13px;min-height:34px">${dsel}</select> <button class="x" data-act="rm" aria-label="Remover" title="Remover" style="border:1px solid var(--line);background:none;border-radius:8px;width:34px;min-height:34px;color:var(--mut)">×</button></td>`}</tr>`;
+}
 function cardH(it,cur,days){
  const c=byId.get(it.id);if(!c)return'';const f=faixa(c,now()),u=pd(c.ultCompra),dias=u?Math.round((now()-u)/DAY):null,ok=cur&&visto(c,it);
  const dsel=days.map(d=>`<option value="${dk(d)}"${dk(d)===it.dia?' selected':''}>${DN[(d.getDay()+6)%7]} ${fdm(d)}</option>`).join('');
@@ -307,16 +323,46 @@ function vSemana(){
  const [sk,st]=stat(P.doc,w),hj=dk(now());
  if(daySel>=5)daySel=0;
  const falta=days.map(d=>[d,it.filter(x=>x.dia===dk(d)).length]).filter(x=>x[1]<MIN_DIA);
- const cols=wDays(w).map((d,i)=>{const h=FER.has(dk(d)),L=it.filter(x=>x.dia===dk(d));
-  return `<div class="col${h?' hol':''}${i===daySel?' sel':''}${cur&&dk(d)===hj?' hoje':''}"><h3>${cur&&dk(d)===hj?'Hoje · ':''}${DN[i]} ${fdm(d)}<span class="${!cur&&!h&&L.length<MIN_DIA?'low':''}">${h?'feriado':L.length+' clientes'}</span></h3>${L.map(x=>cardH(x,cur,days)).join('')||(h?'':'<div class="empty" style="padding:14px">Sem contatos</div>')}</div>`}).join('');
+ const wd=wDays(w);if(cur&&!vSemana._set){const ti=wd.findIndex(d=>dk(d)===hj);if(ti>=0)daySel=ti;vSemana._set=1}
+ const dsel=wd[daySel],dh=FER.has(dk(dsel)),L=it.filter(x=>x.dia===dk(dsel)).sort((x,y)=>score(byId.get(y.id)||{},now())-score(byId.get(x.id)||{},now()));
+ const tabs=`<div class="dtabs">${wd.map((d,i)=>{const n=it.filter(x=>x.dia===dk(d)).length,ho=FER.has(dk(d));return `<button data-day="${i}" class="${i===daySel?'on':''}${cur&&dk(d)===hj?' hj':''}"><span>${cur&&dk(d)===hj?'Hoje':DN[i].slice(0,3)} ${fdm(d)}</span><small class="${!cur&&!ho&&n<MIN_DIA?'low':''}">${ho?'feriado':n+' clientes'}</small></button>`}).join('')}</div>`;
+ const cols=tabs+(dh?'<div class="empty">Feriado</div>':`<div class="tbl"><div class="scroll"><table class="stack agenda"><thead><tr><th class="r">#</th><th>Cliente</th><th>Cidade</th><th>Classe · recompra</th><th class="r">Última compra</th><th class="r">Ticket médio</th><th class="r">Em aberto</th>${cur?'':'<th>Dia · remover</th>'}</tr></thead><tbody>${L.map((x,i)=>rowH(x,cur,days,i)).join('')||`<tr><td colspan="8" class="empty">Nenhum cliente neste dia.${cur?'':' Use a busca acima para adicionar.'}</td></tr>`}</tbody></table></div></div>`);
  return `<div class="bar"><div class="seg"><button data-wk="atual" class="${cur?'on':''}">Agenda desta semana</button><button data-wk="prox" class="${cur?'':'on'}">Planejar a próxima · ${fdm(add(curMon(),7))}</button></div>
  ${cur?'':`<span class="chip ${sk}">${esc(st)}</span>`}
  <div style="display:flex;gap:8px;flex-wrap:wrap">${P.doc&&!cur?'<button class="btn" id="reset">Voltar à sugestão</button>':''}${cur?'':`<button class="btn pri" id="send"${readonly||falta.length?' disabled title="Mínimo de '+MIN_DIA+' contatos por dia"':''}>${P.doc&&P.doc.status==='enviado'?'Reenviar plano':'Enviar plano'}</button>`}</div></div>
  ${todo(cur,w,days,it,P,falta)}
  <div class="stats">${(()=>{const M=metaSem(vend,w),pt=it.reduce((s,x)=>s+tk(x.id),0);const R=real(vend,w);return M?`<div class="stat"><small>Meta da semana${M.kits?' · '+M.kits+' kits':''}</small><b>${kfmt(M.valor)}</b></div>${R?`<div class="stat"><small>Vendido na semana · Painel Comercial ${fdm(pd(R.data))}</small><b>${kfmt(R.valor)}</b><div style="font-size:14px">${gapH(M,R)}</div></div>`:''}<div class="stat"><small>Potencial dos contatos (ticket médio)</small><b>${kfmt(pt)}</b><div class="meter"><i style="width:${Math.min(100,M.valor?pt/M.valor*100:0)}%;background:${pt>=M.valor?'#6fae2a':'var(--coral)'}"></i></div></div>`:`<div class="stat"><small>Potencial dos contatos (ticket médio)</small><b>${kfmt(pt)}</b></div>`})()}<div class="stat"><small>Contatos planejados</small><b>${it.length}</b></div><div class="stat"><small>Média por dia</small><b>${days.length?Math.round(it.length/days.length):0}</b></div><div class="stat"><small>Reagendados</small><b>${it.filter(x=>x.reag).length}</b></div>${cur?(()=>{const R=real(vend,w);return R?`<div class="stat"><small>Visitas lançadas · Protheus</small><b>${R.visitas}</b></div><div class="stat"><small>Pedidos · Painel Comercial</small><b>${R.pedidos}</b></div>`:''})():`<div class="stat"><small>Em janela ideal</small><b>${it.filter(x=>byId.get(x.id)&&faixa(byId.get(x.id),now()).f==='Janela ideal').length}</b></div>`}</div>
  ${cur?'':`<div class="bar"><div class="add"><input id="q" placeholder="Adicionar cliente: nome, código ou cidade" autocomplete="off"><div class="sug" id="sug" hidden></div></div></div>`}
- <div class="daytabs">${wDays(w).map((d,i)=>`<button data-day="${i}" class="${i===daySel?'on':''}">${DN[i].slice(0,3)} ${fdm(d)}</button>`).join('')}</div>
- <div class="board">${cols}</div>`;
+ ${cols}`;
+}
+function uteis(y,m,ate){let n=0,d=new Date(y,m,1);while(d.getMonth()===m&&(!ate||d<=ate)){const w=d.getDay();if(w&&w<6&&!FER.has(dk(d)))n++;d=add(d,1)}return n}
+function vVendas(){
+ if(!vend)return `<div class="empty">Escolha o vendedor no topo.</div>`;
+ const hoje=now(),y=hoje.getFullYear(),m=hoje.getMonth(),mes=mkey('',hoje).slice(1),meta=(metas[mkey(vend,hoje)]?.valor||0)*1000,kits=metas[mkey(vend,hoje)]?.kits||0;
+ const S=(acomp[vend]||[]).filter(s=>s.mes===mes),last=S[S.length-1],vd=last?last.valor:0,ped=last?last.pedidos:0,vis=last?last.visitas:0;
+ const tot=uteis(y,m),pass=uteis(y,m,hoje),esper=tot?meta*pass/tot:0,pct=meta?vd/meta:0,ritmo=esper?vd/esper:0,gap=Math.max(0,meta-vd),falta=Math.max(0,tot-pass),porDia=falta?gap/falta:0;
+ const cor=ritmo>=1?'#4f8f1c':ritmo>=.85?'var(--amber)':'var(--coral)';
+ const sem=add(monOf(new Date(y,m,1)),0),W=[];let d=monOf(new Date(y,m,1));if(add(d,3).getMonth()!==m)d=add(d,7);while(add(d,3).getMonth()===m){W.push(d);d=add(d,7)}
+ const rows=W.map(w=>{const M=metaSem(vend,w),R=real(vend,w),fut=w>hoje;return `<tr><td><b>${fdm(w)} a ${fdm(add(w,4))}</b>${dk(w)===dk(curMon())?' <span class="chip pend">atual</span>':''}</td><td class="r">${M?kfmt(M.valor):'—'}</td><td class="r">${R?kfmt(R.valor):fut?'':'—'}</td><td class="r">${M&&R?gapH(M,R):''}</td><td class="r">${R?R.pedidos:''}</td><td class="r">${R?`<span class="${R.visitas<MIN_DIA*R.dias?'low':''}">${R.visitas}/${MIN_DIA*R.dias}</span>`:''}</td></tr>`}).join('');
+ const ev=S.slice(-12).map(s=>`<div style="display:grid;grid-template-columns:70px minmax(0,1fr) 90px;gap:10px;align-items:center;font-size:14px"><span>${fdm(pd(s.data))}</span><div class="meter" style="height:12px;margin:0"><i style="width:${meta?Math.min(100,s.valor/meta*100):0}%"></i></div><b style="text-align:right">${kfmt(s.valor)}</b></div>`).join('');
+ return `<h2 style="font-size:28px;margin:4px 0 4px">Suas vendas · ${MES[m]} ${y}</h2>
+ <p style="color:var(--mut);margin:0 0 14px">Valor vendido pela aba Vendas do Painel Comercial${last?', atualizado em '+fd(pd(last.data)):''}. Atualiza às 12h e às 18h nos dias úteis.</p>
+ ${meta?'':'<p class="note">Sua meta do mês ainda não foi cadastrada. Fale com o Wesley.</p>'}
+ <div class="tbl" style="padding:18px;margin-bottom:14px">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:baseline"><div><small style="color:var(--mut)">Vendido no mês</small><div style="font:800 clamp(34px,5vw,52px) 'Red Hat Display',sans-serif;line-height:1.05">${kfmt(vd)}</div></div><div style="text-align:right"><small style="color:var(--mut)">Meta do mês${kits?' · '+kits+' kits':''}</small><div style="font:800 26px 'Red Hat Display',sans-serif">${meta?kfmt(meta):'—'}</div></div></div>
+  <div style="position:relative;height:18px;background:var(--line);border-radius:9px;margin:14px 0 6px;overflow:visible"><div style="height:100%;width:${Math.min(100,pct*100)}%;background:${cor};border-radius:9px"></div>${meta?`<div title="Onde deveria estar hoje" style="position:absolute;top:-5px;bottom:-5px;left:${Math.min(100,esper/meta*100)}%;width:3px;background:var(--ink)"></div>`:''}</div>
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:14px;color:var(--mut)"><span>${meta?Math.round(pct*100)+'% da meta':''}</span><span>Traço = onde você deveria estar hoje (${pass} de ${tot} dias úteis)</span></div>
+ </div>
+ <div class="stats">
+  <div class="stat"><small>GAP do mês</small><b style="color:${gap?'var(--coral)':'#4f8f1c'}">${meta?(gap?kfmt(gap):'Meta batida'):'—'}</b></div>
+  <div class="stat"><small>Ritmo</small><b style="color:${cor}">${meta?Math.round(ritmo*100)+'%':'—'}</b><div style="font-size:13px;color:var(--mut)">${meta?(ritmo>=1?'à frente do esperado':'abaixo do esperado ('+kfmt(esper)+')'):''}</div></div>
+  <div class="stat"><small>Preciso vender por dia útil</small><b>${meta&&gap?kfmt(porDia):'—'}</b><div style="font-size:13px;color:var(--mut)">${falta} dias úteis restantes</div></div>
+  <div class="stat"><small>Pedidos no mês</small><b>${ped}</b><div style="font-size:13px;color:var(--mut)">ticket ${ped?kfmt(vd/ped):'—'}</div></div>
+  <div class="stat"><small>Visitas no mês · Protheus</small><b class="${vis<MIN_DIA*pass?'low':''}">${vis}</b><div style="font-size:13px;color:var(--mut)">esperado ${MIN_DIA*pass} (${MIN_DIA} por dia)</div></div>
+ </div>
+ <h3 style="font-size:20px;margin:18px 0 8px">Semana a semana</h3>
+ <div class="tbl" style="margin-bottom:16px"><div class="scroll"><table class="stack"><thead><tr><th>Semana</th><th class="r">Meta</th><th class="r">Vendido</th><th class="r">GAP</th><th class="r">Pedidos</th><th class="r">Visitas</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+ ${ev?`<h3 style="font-size:20px;margin:18px 0 8px">Evolução do vendido no mês</h3><div class="tbl" style="padding:14px;display:grid;gap:8px">${ev}</div>`:''}`;
 }
 function vMes(){
  if(!vend)return `<div class="empty">Escolha o vendedor no topo.</div>`;
@@ -478,7 +524,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,tr.
  if(t.id==='cp'){const i=t.previousElementSibling;try{await navigator.clipboard.writeText(i.value);t.textContent='Copiado'}catch(er){i.select()}return}
  if(t.dataset.wk){wkMode=t.dataset.wk;ls.set('pc_wk',wkMode);render()}
  else if(t.dataset.day){daySel=+t.dataset.day;render()}
- else if(t.dataset.act==='rm'){const id=t.closest('.card').dataset.id;edit(it=>{const i=it.findIndex(y=>y.id===id);if(i>=0)it.splice(i,1)})}
+ else if(t.dataset.act==='rm'){const id=t.closest('.card,tr[data-id]').dataset.id;edit(it=>{const i=it.findIndex(y=>y.id===id);if(i>=0)it.splice(i,1)})}
  else if(t.dataset.addc){const id=t.dataset.addc,d=t.dataset.addd;edit(it=>{if(!it.some(y=>y.id===id))it.push({id,dia:d,res:''})});const i=wDays(curW()).findIndex(x=>dk(x)===d);if(i>=0)daySel=i;render()}
  else if(t.id==='send'){const w=curW(),P=getPlan(vend,w);if(wDays(w).filter(d=>!FER.has(dk(d))).some(d=>P.itens.filter(x=>x.dia===dk(d)).length<MIN_DIA)){note('Cada dia precisa de no mínimo '+MIN_DIA+' contatos antes de enviar.');return}save(vend,w,P.itens,{status:'enviado',enviadoEm:new Date().toISOString()})}
  else if(t.id==='reset'){const w=curW(),k=planKey(vend,w);delete planos[k];render();await sb.from('planos').delete().eq('vend',vend).eq('semana',dk(w))}
@@ -498,7 +544,7 @@ function render(){
  if(!C.length&&!(owner&&loadedAll)){header();$('#view').innerHTML='<div class="empty">'+(loadedAll?'Sua carteira ainda não foi carregada. Fale com o Wesley.':'Carregando carteira…')+'</div>';return}
  if(!C.length&&owner&&view!=='gestor'){location.hash='gestor';return}
  header();
- const f={semana:vSemana,mes:vMes,carteira:vCart,gestor:vGestor}[view]||vSemana;
+ const f={semana:vSemana,vendas:vVendas,mes:vMes,carteira:vCart,gestor:vGestor}[view]||vSemana;
  const y=scrollY;$('#view').innerHTML=f();scrollTo(0,y);names();picker();
 }
 function curW(){return wkMode==='atual'?curMon():add(curMon(),7)}
@@ -507,7 +553,7 @@ function edit(fn){const w=curW(),P=getPlan(vend,w),it=P.itens.map(x=>({...x}));f
 document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='selS'){cart.src=t.value;poolRes=null;if(t.value!=='minha'&&view!=='carteira'){location.hash='carteira';return}render();return}
  if(t.id==='selV'){vend=t.value;ls.set('pc_vend',vend);cart.pg=0;render();return}
- const card=t.closest('.card');if(card){const id=card.dataset.id;
+ const card=t.closest('.card,tr[data-id]');if(card){const id=card.dataset.id;
   if(t.dataset.act==='dia')edit(it=>{const x=it.find(y=>y.id===id);if(x)x.dia=t.value});
   if(t.dataset.act==='res')edit(it=>{const x=it.find(y=>y.id===id);if(x)x.res=t.value});return}
  if(t.id==='ccl'){cart.cl=t.value;cart.pg=0;render()}if(t.id==='cfx'){cart.fx=t.value;cart.pg=0;render()}if(t.id==='cuf'){cart.uf=t.value;cart.pg=0;render()}
@@ -521,7 +567,7 @@ document.addEventListener('input',e=>{const t=e.target;
   s.innerHTML=L.map(c=>`<div><b>${esc(c.nome)}</b> <span style="color:var(--mut);font-size:13px">${esc(c.mun)}/${esc(c.uf)} · ${esc(c.id)}</span>${inP.has(c.id)?'<div style="font-size:13px;color:var(--mut)">Já está no plano</div>':`<div class="d">${days.map(d=>`<button data-addc="${esc(c.id)}" data-addd="${dk(d)}">${DN[(d.getDay()+6)%7].slice(0,3)} ${fdm(d)}</button>`).join('')}</div>`}</div>`).join('')||'<div style="color:var(--mut)">Nenhum cliente da carteira encontrado.</div>';s.hidden=false}
 });
 document.addEventListener('click',e=>{const s=$('#sug');if(s&&!e.target.closest('.add'))s.hidden=true});
-const route=()=>{const h=location.hash.slice(1);view=['semana','mes','carteira','gestor'].includes(h)?h:(owner?'gestor':'semana');if(view==='gestor'&&!owner)view='semana';render()};
+const route=()=>{const h=location.hash.slice(1);view=['semana','vendas','mes','carteira','gestor'].includes(h)?h:(owner?'gestor':'semana');if(view==='gestor'&&!owner)view='semana';render()};
 addEventListener('hashchange',route);
 async function boot(){
  if(!window.supabase){$('#view').innerHTML='<div class="empty">Não foi possível carregar o painel. Verifique sua internet.</div>';return}
