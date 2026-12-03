@@ -447,7 +447,7 @@ async function loadAll(){
  const {data:pf}=await sb.from('perfis').select('*').eq('user_id',me.id).maybeSingle();
  if(!pf||!pf.ativo){authScreen('login');await sb.auth.signOut();$('#aMsg').textContent=pf?'Seu acesso está bloqueado. Fale com o Wesley.':'Seu acesso ainda não foi liberado. Fale com o Wesley.';return}
  owner=pf.papel==='gestor';$('#tabs').hidden=false;$('#sair').hidden=false;
- const {data:vs}=await sb.from('vendedores').select('cod,nome,compartilhada').order('nome');POOL=(vs||[]).filter(x=>x.compartilhada);V=(vs||[]).filter(x=>!x.compartilhada);
+ const {data:vs}=await sb.from('vendedores').select('cod,nome,compartilhada,ativo').order('nome');POOL=(vs||[]).filter(x=>x.compartilhada);V=(vs||[]).filter(x=>!x.compartilhada&&x.ativo!==false);
  let rows=[],from=0;for(;;){let qq=sb.from('clientes').select('*').order('id');qq=owner?qq.in('vend',V.map(x=>x.cod)):qq.eq('vend',pf.vend);const {data,error}=await qq.range(from,from+999);if(error){note('Erro ao carregar a carteira: '+error.message);break}rows=rows.concat(data);if(data.length<1000)break;from+=1000}
  setData(rows);loadedAll=true;
  if(!owner){vend=pf.vend;V=V.filter(v=>v.cod===vend)}else if(!vend||!byV.has(vend))vend=V[0]?.cod||'';
