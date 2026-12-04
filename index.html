@@ -119,6 +119,9 @@ main{padding:18px 0 48px}
 .dtabs button.on small{color:#d5dbf2}
 .dtabs button.hj:not(.on){outline:2px solid var(--top)}
 table.agenda td{vertical-align:middle}
+.ck{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;cursor:pointer;min-height:40px;font-weight:700;font-size:14px}
+.ck input{width:20px;height:20px;accent-color:#4f8f1c}
+tr.vis .ck{border-color:#6fae2a;color:#3d6e12}
 table.agenda tr.vis td{background:color-mix(in srgb,#6fae2a 10%,transparent)}
 @media(max-width:600px){.dtabs{grid-template-columns:repeat(5,minmax(64px,1fr));overflow-x:auto}.dtabs button span{font-size:14px}}
 .todo{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--top);border-radius:14px;padding:14px 16px;margin-bottom:14px}
@@ -230,7 +233,7 @@ function suggest(v,w){
  const items=wk?wk.items.map(x=>({...x,res:''})):[];
  const days=wDays(w).filter(x=>!FER.has(dk(x)));
  const prev=planos[v+'_'+dk(add(w,-7))],seen=new Set(items.map(x=>x.id));let n=0;
- if(prev&&days.length)for(const it of prev.itens||[])if(!visto(byId.get(it.id),it)&&!seen.has(it.id)&&byId.has(it.id)){items.push({id:it.id,dia:dk(days[n++%days.length]),res:'',reag:1});seen.add(it.id)}
+ if(prev&&days.length)for(const it of prev.itens||[])if(it.res!=='contato'&&!visto(byId.get(it.id),it)&&!seen.has(it.id)&&byId.has(it.id)){items.push({id:it.id,dia:dk(days[n++%days.length]),res:'',reag:1});seen.add(it.id)}
  return items;
 }
 const planKey=(v,w)=>v+'_'+dk(w);
@@ -283,9 +286,9 @@ function header(){
  for(const a of document.querySelectorAll('#tabs a'))a.classList.toggle('on',a.dataset.v===view);
 }
 function rowH(it,cur,days,i){
- const c=byId.get(it.id);if(!c)return'';const f=faixa(c,now()),u=pd(c.ultCompra),dias=u?Math.round((now()-u)/DAY):null,ok=cur&&visto(c,it),pool=c.vend!==vend;
+ const c=byId.get(it.id);if(!c)return'';const f=faixa(c,now()),u=pd(c.ultCompra),dias=u?Math.round((now()-u)/DAY):null,ok=cur&&visto(c,it),feito=it.res==='contato',pool=c.vend!==vend;
  const dsel=days.map(d=>`<option value="${dk(d)}"${dk(d)===it.dia?' selected':''}>${DN[(d.getDay()+6)%7].slice(0,3)} ${fdm(d)}</option>`).join('');
- return `<tr data-id="${esc(it.id)}" class="${ok?'vis':''}"><td class="r" style="color:var(--mut)">${i+1}</td><td><b>${esc(c.nome)}</b>${ok?` <span class="tag" style="background:#6fae2a;color:#fff">visitado ${fdm(pd(c.ultVisita))}</span>`:''}${it.reag?' <span class="tag">reagendado</span>':''}${pool?` <span class="tag" style="background:var(--top);color:#fff">${esc((POOL.find(x=>x.cod===c.vend)||{}).nome||'')}</span>`:''}<br><span style="color:var(--mut);font-size:13px">${esc(c.id)}</span></td><td>${esc(c.mun)}/${esc(c.uf)}</td><td><span class="tag t-${esc(c.classe)}">${esc(c.classe.toLowerCase())}</span> <span class="tag ${f.k}">${esc(f.f)}</span></td><td class="r">${u?fd(u)+'<br><span style="color:var(--mut);font-size:13px">'+dias+' dias</span>':'—'}</td><td class="r">${brl.format(c.ticket||0)}</td><td class="r">${c.saldo?'<b style="color:var(--coral)">'+brl.format(c.saldo)+'</b>':'—'}</td>${cur?'':`<td style="white-space:nowrap"><select data-act="dia" aria-label="Dia" style="border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:5px 6px;font-size:13px;min-height:34px">${dsel}</select> <button class="x" data-act="rm" aria-label="Remover" title="Remover" style="border:1px solid var(--line);background:none;border-radius:8px;width:34px;min-height:34px;color:var(--mut)">×</button></td>`}</tr>`;
+ return `<tr data-id="${esc(it.id)}" class="${ok||(cur&&feito)?'vis':''}"><td class="r" style="color:var(--mut)">${i+1}</td><td><b>${esc(c.nome)}</b>${ok?` <span class="tag" style="background:#6fae2a;color:#fff">visitado ${fdm(pd(c.ultVisita))}</span>`:''}${it.reag?' <span class="tag">reagendado</span>':''}${pool?` <span class="tag" style="background:var(--top);color:#fff">${esc((POOL.find(x=>x.cod===c.vend)||{}).nome||'')}</span>`:''}<br><span style="color:var(--mut);font-size:13px">${esc(c.id)}</span></td><td>${esc(c.mun)}/${esc(c.uf)}</td><td><span class="tag t-${esc(c.classe)}">${esc(c.classe.toLowerCase())}</span> <span class="tag ${f.k}">${esc(f.f)}</span></td><td class="r">${u?fd(u)+'<br><span style="color:var(--mut);font-size:13px">'+dias+' dias</span>':'—'}</td><td class="r">${brl.format(c.ticket||0)}</td><td class="r">${c.saldo?'<b style="color:var(--coral)">'+brl.format(c.saldo)+'</b>':'—'}</td>${cur?`<td style="text-align:center"><label class="ck"><input type="checkbox" data-act="ok"${feito?' checked':''} aria-label="Contato feito"><span>${feito?'Feito':'Marcar'}</span></label></td>`:''}</tr>`;
 }
 function cardH(it,cur,days){
  const c=byId.get(it.id);if(!c)return'';const f=faixa(c,now()),u=pd(c.ultCompra),dias=u?Math.round((now()-u)/DAY):null,ok=cur&&visto(c,it);
@@ -300,8 +303,9 @@ function todo(cur,w,days,it,P,falta){
  const prio=`${it.filter(x=>byId.get(x.id)&&faixa(byId.get(x.id),now()).f==='Janela ideal').length} na janela ideal de recompra, ${it.filter(x=>byId.get(x.id)?.classe==='CATIVO').length} cativos, ${it.filter(x=>x.reag).length} reagendados`;
  const L=[];
  if(cur){
-  const td=it.filter(x=>x.dia===hoje);
-  if(days.some(d=>dk(d)===hoje))L.push(li('',`Hoje: ${td.length} clientes na agenda`,`Visita = conseguir contato com o cliente. Lance cada visita no Protheus: o resultado aparece no Painel Comercial`));
+  const td=it.filter(x=>x.dia===hoje),tdOk=td.filter(x=>x.res==='contato').length,atr=it.filter(x=>x.dia<hoje&&x.res!=='contato').length;
+  if(days.some(d=>dk(d)===hoje))L.push(li(td.length&&tdOk>=td.length?'ok':'',`Hoje: ${tdOk} de ${td.length} contatos feitos`,`Marque "Contato feito" quando conseguir falar com o cliente e lance a visita no Protheus`));
+  if(atr)L.push(li('bad',`${atr} clientes de dias anteriores sem contato`,'Quem não for contatado volta na próxima semana como reagendado'));
   const R=real(vend,w);
   if(M)L.push(li(R?(R.valor>=M.valor?'ok':'bad'):'',`Meta da semana: ${kfmt(M.valor)}${M.kits?' e '+M.kits+' kits':''}`,R?`Vendido ${kfmt(R.valor)} até ${fdm(pd(R.data))} · `+(R.valor>=M.valor?'meta batida':'GAP de '+kfmt(M.valor-R.valor)):'O vendido aparece após a leitura do Painel Comercial'));
   if(R)L.push(li(R.visitas>=MIN_DIA*R.dias?'ok':'bad',`Visitas com contato: ${R.visitas} de ${MIN_DIA*R.dias}`,`Meta de ${MIN_DIA} visitas por dia, lançadas no Protheus · ${R.dias} dias úteis até ${fdm(pd(R.data))}`));
@@ -325,12 +329,12 @@ function vSemana(){
  const wd=wDays(w);if(cur&&!vSemana._set){const ti=wd.findIndex(d=>dk(d)===hj);if(ti>=0)daySel=ti;vSemana._set=1}
  const dsel=wd[daySel],dh=FER.has(dk(dsel)),L=it.filter(x=>x.dia===dk(dsel)).sort((x,y)=>score(byId.get(y.id)||{},now())-score(byId.get(x.id)||{},now()));
  const tabs=`<div class="dtabs">${wd.map((d,i)=>{const n=it.filter(x=>x.dia===dk(d)).length,ho=FER.has(dk(d));return `<button data-day="${i}" class="${i===daySel?'on':''}${cur&&dk(d)===hj?' hj':''}"><span>${cur&&dk(d)===hj?'Hoje':DN[i].slice(0,3)} ${fdm(d)}</span><small class="${false?'low':''}">${ho?'feriado':n+' clientes'}</small></button>`}).join('')}</div>`;
- const cols=tabs+(dh?'<div class="empty">Feriado</div>':`<div class="tbl"><div class="scroll"><table class="stack agenda"><thead><tr><th class="r">#</th><th>Cliente</th><th>Cidade</th><th>Classe · recompra</th><th class="r">Última compra</th><th class="r">Ticket médio</th><th class="r">Em aberto</th>${cur?'':'<th>Dia · remover</th>'}</tr></thead><tbody>${L.map((x,i)=>rowH(x,cur,days,i)).join('')||`<tr><td colspan="8" class="empty">Nenhum cliente neste dia.${cur?'':' Use a busca acima para adicionar.'}</td></tr>`}</tbody></table></div></div>`);
+ const cols=tabs+(dh?'<div class="empty">Feriado</div>':`<div class="tbl"><div class="scroll"><table class="stack agenda"><thead><tr><th class="r">#</th><th>Cliente</th><th>Cidade</th><th>Classe · recompra</th><th class="r">Última compra</th><th class="r">Ticket médio</th><th class="r">Em aberto</th>${cur?'<th style="text-align:center">Contato feito</th>':''}</tr></thead><tbody>${L.map((x,i)=>rowH(x,cur,days,i)).join('')||`<tr><td colspan="8" class="empty">Nenhum cliente neste dia.</td></tr>`}</tbody></table></div></div>`);
  return `<div class="bar"><div class="seg"><button data-wk="atual" class="${cur?'on':''}">Agenda desta semana</button><button data-wk="prox" class="${cur?'':'on'}">Planejar a próxima · ${fdm(add(curMon(),7))}</button></div>
  ${cur?'':`<span class="chip ${sk}">${esc(st)}</span>`}
  <div style="display:flex;gap:8px;flex-wrap:wrap">${P.doc&&!cur?'<button class="btn" id="reset">Voltar à sugestão</button>':''}${cur?'':`<button class="btn pri" id="send"${readonly?' disabled':''}>${P.doc&&P.doc.status==='enviado'?'Reenviar plano':'Enviar plano'}</button>`}</div></div>
  ${todo(cur,w,days,it,P,falta)}
- <div class="stats">${(()=>{const M=metaSem(vend,w),pt=it.reduce((s,x)=>s+tk(x.id),0);const R=real(vend,w);return M?`<div class="stat"><small>Meta da semana${M.kits?' · '+M.kits+' kits':''}</small><b>${kfmt(M.valor)}</b></div>${R?`<div class="stat"><small>Vendido na semana · Painel Comercial ${fdm(pd(R.data))}</small><b>${kfmt(R.valor)}</b><div style="font-size:14px">${gapH(M,R)}</div></div>`:''}`:''})()}<div class="stat"><small>Contatos planejados</small><b>${it.length}</b></div><div class="stat"><small>Clientes por dia</small><b>${days.length?Math.round(it.length/days.length):0}</b></div><div class="stat"><small>Reagendados</small><b>${it.filter(x=>x.reag).length}</b></div>${cur?(()=>{const R=real(vend,w);return R?`<div class="stat"><small>Visitas com contato</small><b>${R.visitas}</b></div><div class="stat"><small>Pedidos · Painel Comercial</small><b>${R.pedidos}</b></div>`:''})():`<div class="stat"><small>Em janela ideal</small><b>${it.filter(x=>byId.get(x.id)&&faixa(byId.get(x.id),now()).f==='Janela ideal').length}</b></div>`}</div>
+ <div class="stats">${(()=>{const M=metaSem(vend,w),pt=it.reduce((s,x)=>s+tk(x.id),0);const R=real(vend,w);return M?`<div class="stat"><small>Meta da semana${M.kits?' · '+M.kits+' kits':''}</small><b>${kfmt(M.valor)}</b></div>${R?`<div class="stat"><small>Vendido na semana · Painel Comercial ${fdm(pd(R.data))}</small><b>${kfmt(R.valor)}</b><div style="font-size:14px">${gapH(M,R)}</div></div>`:''}`:''})()}<div class="stat"><small>Contatos planejados</small><b>${it.length}</b></div><div class="stat"><small>Clientes por dia</small><b>${days.length?Math.round(it.length/days.length):0}</b></div><div class="stat"><small>Reagendados</small><b>${it.filter(x=>x.reag).length}</b></div>${cur?`<div class="stat"><small>Contatos feitos na semana</small><b>${it.filter(x=>x.res==='contato').length} de ${it.length}</b></div>`+(()=>{const R=real(vend,w);return R?`<div class="stat"><small>Visitas com contato</small><b>${R.visitas}</b></div><div class="stat"><small>Pedidos · Painel Comercial</small><b>${R.pedidos}</b></div>`:''})():`<div class="stat"><small>Em janela ideal</small><b>${it.filter(x=>byId.get(x.id)&&faixa(byId.get(x.id),now()).f==='Janela ideal').length}</b></div>`}</div>
  ${cur?'':`<div class="bar"><div class="add"><input id="q" placeholder="Adicionar cliente: nome, código ou cidade" autocomplete="off"><div class="sug" id="sug" hidden></div></div></div>`}
  ${cols}`;
 }
@@ -412,7 +416,7 @@ function ranking(a){
 function vGestor(){
  if(!owner)return `<div class="empty">Área do gestor.</div>`;
  const a=curMon(),nx=add(a,7);
- const rows=V.map(v=>{const pn=getPlan(v.cod,nx),pa=getPlan(v.cod,a),[sk,st]=stat(pn.doc,nx),fe=pa.itens.filter(x=>visto(byId.get(x.id),x)).length,acc=perfis.some(p=>p.vend===v.cod&&p.ativo);
+ const rows=V.map(v=>{const pn=getPlan(v.cod,nx),pa=getPlan(v.cod,a),[sk,st]=stat(pn.doc,nx),fe=pa.itens.filter(x=>x.res==='contato'||visto(byId.get(x.id),x)).length,acc=perfis.some(p=>p.vend===v.cod&&p.ativo);
   return `<tr class="click" data-go="${esc(v.cod)}"><td><b>${esc(v.nome)}</b>${acc?'':'<br><span style="font-size:12px;color:var(--mut)">sem acesso</span>'}</td><td class="r">${(byV.get(v.cod)||[]).length}</td><td><span class="chip ${sk}">${esc(st)}</span></td><td class="r">${pn.itens.length}</td><td class="r">${pa.itens.length}</td><td class="r">${pa.itens.length?fe+' ('+Math.round(fe/pa.itens.length*100)+'%)':'—'}</td></tr>`}).join('');
  const vs=perfis.filter(p=>p.papel==='vendedor');
  const bd=C.reduce((m,c)=>c.baseEm>m?c.baseEm:m,'');
@@ -420,7 +424,7 @@ function vGestor(){
  ${ranking(a)}
  <h2 style="font-size:22px;margin:22px 0 10px">Planos da equipe</h2>
  <div class="stats"><div class="stat"><small>Planos enviados · semana de ${fdm(nx)}</small><b>${V.filter(v=>planos[planKey(v.cod,nx)]?.status==='enviado').length} de ${V.length}</b></div><div class="stat"><small>Prazo</small><b style="font-size:20px">Sexta ${fdm(prazo(nx))}, 16h</b></div><div class="stat"><small>Pedidos na semana · Painel Comercial</small><b>${V.reduce((s,v)=>s+(real(v.cod,a)?.pedidos||0),0)}</b></div></div>
- <div class="tbl" style="margin-bottom:16px"><div class="scroll"><table class="stack"><thead><tr><th>Vendedor</th><th class="r">Carteira</th><th>Plano semana ${fdm(nx)}</th><th class="r">Contatos</th><th class="r">Agenda semana ${fdm(a)}</th><th class="r">Visitados (base)</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+ <div class="tbl" style="margin-bottom:16px"><div class="scroll"><table class="stack"><thead><tr><th>Vendedor</th><th class="r">Carteira</th><th>Plano semana ${fdm(nx)}</th><th class="r">Contatos</th><th class="r">Agenda semana ${fdm(a)}</th><th class="r">Contatos feitos</th></tr></thead><tbody>${rows}</tbody></table></div></div>
  <h2 style="font-size:22px;margin:22px 0 10px">Metas de ${MES[add(nx,3).getMonth()]} ${add(nx,3).getFullYear()}</h2>
  <form id="metasF" class="tbl" style="margin-bottom:16px"><div class="scroll"><table><thead><tr><th>Vendedor</th><th class="r">Meta (R$ mil)</th><th class="r">Meta kits</th><th class="r">% da equipe</th></tr></thead><tbody>${(()=>{const tot=V.reduce((s,v)=>s+(metas[mkey(v.cod,add(nx,3))]?.valor||0),0);return V.map(v=>{const m=metas[mkey(v.cod,add(nx,3))]||{};return `<tr><td>${esc(v.nome)}</td><td class="r"><input type="number" min="0" step="1" data-mv="${esc(v.cod)}" value="${m.valor??''}" style="width:100px;text-align:right;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px;font-size:16px"></td><td class="r"><input type="number" min="0" step="1" data-mk="${esc(v.cod)}" value="${m.kits??''}" style="width:90px;text-align:right;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px;font-size:16px"></td><td class="r">${tot&&m.valor?(m.valor/tot*100).toFixed(1).replace('.',',')+'%':'—'}</td></tr>`}).join('')})()}</tbody></table></div><div class="pg"><button class="btn pri" id="metasB">Salvar metas</button></div></form>
  <h2 style="font-size:22px;margin:22px 0 10px">Acessos</h2>
@@ -556,6 +560,7 @@ document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='selS'){cart.src=t.value;poolRes=null;if(t.value!=='minha'&&view!=='carteira'){location.hash='carteira';return}render();return}
  if(t.id==='selV'){vend=t.value;ls.set('pc_vend',vend);cart.pg=0;render();return}
  const card=t.closest('.card,tr[data-id]');if(card){const id=card.dataset.id;
+  if(t.dataset.act==='ok'){const v=t.checked;edit(it=>{const x=it.find(y=>y.id===id);if(x)x.res=v?'contato':''})}
   if(t.dataset.act==='dia')edit(it=>{const x=it.find(y=>y.id===id);if(x)x.dia=t.value});
   if(t.dataset.act==='res')edit(it=>{const x=it.find(y=>y.id===id);if(x)x.res=t.value});return}
  if(t.id==='ccl'){cart.cl=t.value;cart.pg=0;render()}if(t.id==='cfx'){cart.fx=t.value;cart.pg=0;render()}if(t.id==='cuf'){cart.uf=t.value;cart.pg=0;render()}
