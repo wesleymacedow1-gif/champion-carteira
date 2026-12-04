@@ -110,6 +110,17 @@ main{padding:18px 0 48px}
 .card .ac{display:flex;gap:6px;margin-top:6px}
 .card select{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:5px 6px;font-size:13px;min-height:34px}
 .card .x{border:1px solid var(--line);background:none;border-radius:8px;width:34px;min-height:34px;color:var(--mut)}
+.kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px;margin-bottom:14px}
+.kbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.kbox h4{margin:0 0 10px;font:800 16px "Red Hat Display",sans-serif;display:flex;justify-content:space-between;gap:8px}
+.kbox h4 span{font:500 13px "Red Hat Text",sans-serif;color:var(--mut)}
+.krow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kp small{display:block;color:var(--mut);font-size:13px}
+.kp b{display:block;font:800 clamp(20px,2.4vw,26px) "Red Hat Display",sans-serif;white-space:nowrap;line-height:1.2}
+.kp span{display:block;color:var(--mut);font-size:12px}
+.kbar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:12px}
+.kbar i{display:block;height:100%}
+.kfoot{margin-top:6px;color:var(--mut);font-size:13px}
 .daytabs{display:none}
 .dtabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:10px}
 .dtabs button{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:10px 8px;text-align:left;display:grid;gap:2px;min-height:56px}
@@ -333,8 +344,10 @@ function vSemana(){
  return `<div class="bar"><div class="seg"><button data-wk="atual" class="${cur?'on':''}">Agenda desta semana</button><button data-wk="prox" class="${cur?'':'on'}">Planejar a próxima · ${fdm(add(curMon(),7))}</button></div>
  ${cur?'':`<span class="chip ${sk}">${esc(st)}</span>`}
  <div style="display:flex;gap:8px;flex-wrap:wrap">${P.doc&&!cur?'<button class="btn" id="reset">Voltar à sugestão</button>':''}${cur?'':`<button class="btn pri" id="send"${readonly?' disabled':''}>${P.doc&&P.doc.status==='enviado'?'Reenviar plano':'Enviar plano'}</button>`}</div></div>
- ${todo(cur,w,days,it,P,falta)}
- <div class="stats">${(()=>{const M=metaSem(vend,w),pt=it.reduce((s,x)=>s+tk(x.id),0);const R=real(vend,w);return M?`<div class="stat"><small>Meta da semana${M.kits?' · '+M.kits+' kits':''}</small><b>${kfmt(M.valor)}</b></div>${R?`<div class="stat"><small>Vendido na semana · Painel Comercial ${fdm(pd(R.data))}</small><b>${kfmt(R.valor)}</b><div style="font-size:14px">${gapH(M,R)}</div></div>`:''}`:''})()}<div class="stat"><small>Contatos planejados</small><b>${it.length}</b></div><div class="stat"><small>Clientes por dia</small><b>${days.length?Math.round(it.length/days.length):0}</b></div><div class="stat"><small>Reagendados</small><b>${it.filter(x=>x.reag).length}</b></div>${cur?`<div class="stat"><small>Contatos feitos na semana</small><b>${it.filter(x=>x.res==='contato').length} de ${it.length}</b></div>`+(()=>{const R=real(vend,w);return R?`<div class="stat"><small>Visitas com contato</small><b>${R.visitas}</b></div><div class="stat"><small>Pedidos · Painel Comercial</small><b>${R.pedidos}</b></div>`:''})():`<div class="stat"><small>Em janela ideal</small><b>${it.filter(x=>byId.get(x.id)&&faixa(byId.get(x.id),now()).f==='Janela ideal').length}</b></div>`}</div>
+ ${(()=>{const M=metaSem(vend,w),R=real(vend,w),feitos=it.filter(x=>x.res==='contato').length,vd=R?R.valor:0,mv=M?M.valor:0,gap=mv-vd,pv=mv?Math.min(100,vd/mv*100):0,pc=it.length?Math.min(100,feitos/it.length*100):0,esp=R?MIN_DIA*R.dias:MIN_DIA*days.length;
+  const k=(l,v,s,c)=>`<div class="kp"><small>${l}</small><b${c?` style="color:${c}"`:''}>${v}</b>${s?`<span>${s}</span>`:''}</div>`;
+  return `<div class="kgrid"><section class="kbox"><h4>Vendas da semana${R?` <span>atualizado ${fdm(pd(R.data))}</span>`:''}</h4><div class="krow">${k('Meta',mv?kfmt(mv):'—',M&&M.kits?M.kits+' kits':'')}${k('Vendido',R?kfmt(vd):'—','')}${k(gap>0?'GAP':'Acima da meta',mv&&R?kfmt(Math.abs(gap)):'—','',mv&&R?(gap>0?'var(--coral)':'#4f8f1c'):'')}</div><div class="kbar"><i style="width:${pv}%;background:${gap>0?'var(--top)':'#6fae2a'}"></i></div><div class="kfoot">${mv?Math.round(pv)+'% da meta':'Meta não cadastrada'}</div></section>
+  <section class="kbox"><h4>Contatos da semana</h4><div class="krow">${cur?k('Contatos feitos',feitos,'de '+it.length+' na agenda'):k('Na agenda',it.length,'clientes')}${k('Visitas com contato',R?R.visitas:'—',R?'meta '+esp:'meta '+MIN_DIA+'/dia',R&&R.visitas<esp?'var(--coral)':'')}${k('Pedidos',R?R.pedidos:'—','Painel Comercial')}</div><div class="kbar"><i style="width:${cur?pc:0}%;background:#6fae2a"></i></div><div class="kfoot">${days.length?Math.round(it.length/days.length):0} clientes por dia · ${it.filter(x=>x.reag).length} reagendados</div></section></div>`})()}
  ${cur?'':`<div class="bar"><div class="add"><input id="q" placeholder="Adicionar cliente: nome, código ou cidade" autocomplete="off"><div class="sug" id="sug" hidden></div></div></div>`}
  ${cols}`;
 }
