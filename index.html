@@ -133,6 +133,7 @@ table.agenda td{vertical-align:middle}
 .ck{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;cursor:pointer;min-height:40px;font-weight:700;font-size:14px}
 .ck input{width:20px;height:20px;accent-color:#4f8f1c}
 tr.vis .ck{border-color:#6fae2a;color:#3d6e12}
+tr.done td{background:#f1f8ea}tr.done .ck{border-color:#6fae2a;color:#3d6e12}
 table.agenda tr.vis td{background:color-mix(in srgb,#6fae2a 10%,transparent)}
 @media(max-width:600px){.dtabs{grid-template-columns:repeat(5,minmax(64px,1fr));overflow-x:auto}.dtabs button span{font-size:14px}}
 .todo{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--top);border-radius:14px;padding:14px 16px;margin-bottom:14px}
@@ -199,7 +200,11 @@ const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k
 let C=[],V=[],byId=new Map(),byV=new Map();
 let owner=false,readonly=false;
 let vend=ls.get('pc_vend')||'',view='semana',wkMode=ls.get('pc_wk')||'atual',daySel=Math.min(4,Math.max(0,(new Date().getDay()+6)%7)),mesOff=0;
-let planos={},metas={},acomp={},POOL=[],autor=[],poolRes=null,cart={q:'',cl:'',fx:'',uf:'',pg:0};
+let planos={},metas={},acomp={},POOL=[],autor=[],poolRes=null,cart={q:'',cl:'',fx:'',uf:'',pg:0,st:''},feitos=new Set();
+const MK=(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')})();
+function isFeito(v,id){if(feitos.has(v+'|'+id))return true;for(const[k,P]of Object.entries(planos)){if(!k.startsWith(v+'_')||k.slice(v.length+1,v.length+8)!==MK)continue;if((P.itens||[]).some(x=>x.id===id&&x.res==='contato'))return true}return false}
+async function setFeito(v,id,on){const k=v+'|'+id;if(on)feitos.add(k);else feitos.delete(k);const r=on?await sb.from('contatos_mes').upsert({vend:v,mes:MK,cliente:id}):await sb.from('contatos_mes').delete().eq('vend',v).eq('mes',MK).eq('cliente',id);if(r.error)note('Não foi possível salvar a marcação. Tente de novo.')}
+async function loadFeitos(){let all=[],f=0;for(;;){const {data,error}=await sb.from('contatos_mes').select('vend,cliente').eq('mes',MK).range(f,f+999);if(error||!data)break;all=all.concat(data);if(data.length<1000)break;f+=1000}feitos=new Set(all.map(r=>r.vend+'|'+r.cliente))}
 const now=()=>new Date();
 const curMon=()=>{const d=now();return d.getDay()===6||d.getDay()===0?add(monOf(d),7):monOf(d)};
 const prazo=w=>{const d=add(w,-3);d.setHours(16,0,0,0);return d};
@@ -401,17 +406,20 @@ function vCart(){
  if(src!=='minha')return seg+vPool(src);
  return seg+vCart0();
 }
+function progH(d,t){const p=t?Math.round(d/t*100):0;return `<div class="krow"><div class="kp"><small>Contatados no mês</small><b>${d}</b><span>de ${t} clientes</span></div><div class="kp"><small>Faltam</small><b>${t-d}</b><span>clientes</span></div><div class="kp"><small>Andamento</small><b>${p}%</b></div></div><div class="kbar"><i style="width:${p}%;background:#4f8f1c"></i></div>`}
 function vCart0(){
  if(!vend)return `<div class="empty">Escolha o vendedor no topo.</div>`;
  const n=now(),b=add(curMon(),3),mp=monthPlan(vend,b.getFullYear(),b.getMonth()),wkOf=new Map();
  for(const w of mp.weeks)for(const x of w.items)if(!wkOf.has(x.id))wkOf.set(x.id,fdm(pd(x.dia)));
  const q=cart.q.toLowerCase();
- let L=(byV.get(vend)||[]).map(c=>({c,f:faixa(c,n),s:score(c,n)})).filter(x=>(!q||(x.c.nome+' '+x.c.id+' '+x.c.mun).toLowerCase().includes(q))&&(!cart.cl||x.c.classe===cart.cl)&&(!cart.fx||x.f.f===cart.fx)&&(!cart.uf||x.c.uf===cart.uf)).sort((a,b)=>b.s-a.s);
+ let L=(byV.get(vend)||[]).map(c=>({c,f:faixa(c,n),s:score(c,n)})).filter(x=>(!q||(x.c.nome+' '+x.c.id+' '+x.c.mun).toLowerCase().includes(q))&&(!cart.cl||x.c.classe===cart.cl)&&(!cart.fx||x.f.f===cart.fx)&&(!cart.uf||x.c.uf===cart.uf)&&(!cart.st||(cart.st==='ok')===isFeito(vend,x.c.id))).sort((a,b)=>b.s-a.s);
+ const TOT=(byV.get(vend)||[]),DONE=TOT.filter(c=>isFeito(vend,c.id)).length;
  const ufs=[...new Set((byV.get(vend)||[]).map(c=>c.uf))].sort(),pages=Math.max(1,Math.ceil(L.length/50));if(cart.pg>=pages)cart.pg=0;
  const o=(a,v,l)=>`<option value="${esc(a)}"${a===v?' selected':''}>${esc(l||a)}</option>`;
- return `<div class="flt"><input id="cq" placeholder="Buscar cliente, código ou cidade" value="${esc(cart.q)}"><select id="ccl">${o('',cart.cl,'Todas as classes')}${['CATIVO','RESERVA','RESGATE','SEC','SEM COMPRA'].map(x=>o(x,cart.cl)).join('')}</select><select id="cfx">${o('',cart.fx,'Todo ciclo')}${['Janela ideal','Janela passando','Recente','Frio','Compra única','Sem compra'].map(x=>o(x,cart.fx)).join('')}</select><select id="cuf">${o('',cart.uf,'Todas as UFs')}${ufs.map(x=>o(x,cart.uf)).join('')}</select></div>
- <div class="tbl"><div class="scroll"><table class="stack"><thead><tr><th>Cliente</th><th>Cidade</th><th>Classe</th><th>Ciclo</th><th class="r">Últ. compra</th><th class="r">Últ. contato</th><th class="r">Compras</th><th class="r">Fat. acumulado</th><th class="r">Prioridade</th><th class="r">No plano</th></tr></thead><tbody>
- ${L.slice(cart.pg*50,cart.pg*50+50).map(x=>`<tr><td><b>${esc(x.c.nome)}</b><br><span style="color:var(--mut);font-size:13px">${esc(x.c.id)} · ${esc(x.c.prodUlt||'')}</span></td><td>${esc(x.c.mun)}/${esc(x.c.uf)}</td><td><span class="tag t-${esc(x.c.classe)}">${esc(x.c.classe.toLowerCase())}</span></td><td><span class="tag ${x.f.k}">${esc(x.f.f)}</span>${x.c.ciclo?`<br><span style="font-size:12px;color:var(--mut)">a cada ${x.c.ciclo} dias</span>`:''}</td><td class="r">${fd(pd(x.c.ultCompra))}</td><td class="r">${fd(pd(x.c.ultVisita))}</td><td class="r">${x.c.nCompras}</td><td class="r">${brl.format(x.c.fat)}</td><td class="r"><b>${x.s}</b></td><td class="r">${wkOf.get(x.c.id)||'—'}</td></tr>`).join('')||'<tr><td colspan="10" class="empty">Nenhum cliente com esse filtro.</td></tr>'}
+ return `<section class="kbox" style="margin-bottom:12px"><h4>Checklist de contatos · ${MES[+MK.slice(5)-1]}</h4><div id="fprog">${progH(DONE,TOT.length)}</div><div class="bar" style="margin:10px 0 0"><div class="seg"><button data-st="" class="${!cart.st?'on':''}">Todos</button><button data-st="pend" class="${cart.st==='pend'?'on':''}">Pendentes</button><button data-st="ok" class="${cart.st==='ok'?'on':''}">Contato feito</button></div></div></section>
+ <div class="flt"><input id="cq" placeholder="Buscar cliente, código ou cidade" value="${esc(cart.q)}"><select id="ccl">${o('',cart.cl,'Todas as classes')}${['CATIVO','RESERVA','RESGATE','SEC','SEM COMPRA'].map(x=>o(x,cart.cl)).join('')}</select><select id="cfx">${o('',cart.fx,'Todo ciclo')}${['Janela ideal','Janela passando','Recente','Frio','Compra única','Sem compra'].map(x=>o(x,cart.fx)).join('')}</select><select id="cuf">${o('',cart.uf,'Todas as UFs')}${ufs.map(x=>o(x,cart.uf)).join('')}</select></div>
+ <div class="tbl"><div class="scroll"><table class="stack"><thead><tr><th>Contato feito</th><th>Cliente</th><th>Cidade</th><th>Classe</th><th>Ciclo</th><th class="r">Últ. compra</th><th class="r">Últ. contato</th><th class="r">Compras</th><th class="r">Fat. acumulado</th><th class="r">Prioridade</th><th class="r">No plano</th></tr></thead><tbody>
+ ${L.slice(cart.pg*50,cart.pg*50+50).map(x=>{const f=isFeito(vend,x.c.id);return `<tr class="${f?'done':''}"><td><label class="ck"><input type="checkbox" data-feito="${esc(x.c.id)}"${f?' checked':''}> Feito</label></td><td><b>${esc(x.c.nome)}</b><br><span style="color:var(--mut);font-size:13px">${esc(x.c.id)} · ${esc(x.c.prodUlt||'')}</span></td><td>${esc(x.c.mun)}/${esc(x.c.uf)}</td><td><span class="tag t-${esc(x.c.classe)}">${esc(x.c.classe.toLowerCase())}</span></td><td><span class="tag ${x.f.k}">${esc(x.f.f)}</span>${x.c.ciclo?`<br><span style="font-size:12px;color:var(--mut)">a cada ${x.c.ciclo} dias</span>`:''}</td><td class="r">${fd(pd(x.c.ultCompra))}</td><td class="r">${fd(pd(x.c.ultVisita))}</td><td class="r">${x.c.nCompras}</td><td class="r">${brl.format(x.c.fat)}</td><td class="r"><b>${x.s}</b></td><td class="r">${wkOf.get(x.c.id)||'—'}</td></tr>`}).join('')||'<tr><td colspan="11" class="empty">Nenhum cliente com esse filtro.</td></tr>'}
  </tbody></table></div><div class="pg"><span>${L.length} clientes · página ${cart.pg+1} de ${pages}</span><button class="btn" data-pg="-1">‹</button><button class="btn" data-pg="1">›</button></div></div>`;
 }
 function ranking(a){
@@ -469,7 +477,7 @@ async function loadAll(){
  setData(rows);loadedAll=true;
  if(!owner){vend=pf.vend;V=V.filter(v=>v.cod===vend)}else if(!vend||!byV.has(vend))vend=V[0]?.cod||'';
  if(owner)await loadAcessos();
- await loadMetas();await loadAcomp();await loadPlans();route();
+ await loadMetas();await loadAcomp();await loadPlans();await loadFeitos();route();
  clearInterval(syncT);syncT=setInterval(loadPlans,60000);
 }
 async function loadAcomp(){const {data}=await sb.from('acompanhamento').select('*').order('data');acomp={};for(const r of data||[])(acomp[r.vend]||(acomp[r.vend]=[])).push({data:r.data,mes:r.mes,valor:+r.valor||0,visitas:r.visitas||0,pedidos:r.pedidos||0})}
@@ -552,6 +560,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,tr.
  else if(t.dataset.padd){const id=t.dataset.padd,d=t.dataset.addd,r=(poolRes||[]).find(x=>x.id===id);if(r)addExtra(r);edit(it=>{if(!it.some(y=>y.id===id))it.push({id,dia:d,res:''})})}
  else if(t.dataset.aurm){const em=t.dataset.aurm;await sb.from('autorizados').delete().eq('email',em);const pf=perfis.find(x=>x.email===em);if(pf)await sb.from('perfis').update({ativo:false}).eq('user_id',pf.user_id);await loadAcessos();render()}
  else if(t.dataset.reset){const pf=perfis.find(x=>x.user_id===t.dataset.reset);if(!pf)return;t.disabled=true;const {data}=await sb.functions.invoke('convidar',{body:{email:pf.email,vend:pf.vend,site:location.origin+location.pathname}});const o=$('#invOut');o.innerHTML=data&&data.link?`<div class="note" style="background:light-dark(#e3f6c0,#2f4512);color:inherit">Link de nova senha para ${esc(pf.email)}. Vale 1 hora, uso único. Envie por WhatsApp.<div style="display:flex;gap:8px;margin-top:8px"><input readonly value="${esc(data.link)}" style="flex:1;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:13px"><button class="btn" id="cp" type="button">Copiar</button></div></div>`:`<p class="note">${esc((data&&data.erro)||'Não foi possível gerar o link.')}</p>`;t.disabled=false}
+ else if(t.dataset.st!==undefined){cart.st=t.dataset.st;cart.pg=0;render()}
  else if(t.dataset.pg){cart.pg=Math.max(0,cart.pg+ +t.dataset.pg);render()}
  else if(t.dataset.go){vend=t.dataset.go;ls.set('pc_vend',vend);wkMode='prox';location.hash='semana'}
  else if(t.dataset.tog){const on=t.dataset.on==='1';t.disabled=true;const {error}=await sb.from('perfis').update({ativo:on}).eq('user_id',t.dataset.tog);if(error)note(error.message);const {data:p}=await sb.from('perfis').select('*');perfis=p||[];render()}
@@ -573,9 +582,10 @@ document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='selS'){cart.src=t.value;poolRes=null;if(t.value!=='minha'&&view!=='carteira'){location.hash='carteira';return}render();return}
  if(t.id==='selV'){vend=t.value;ls.set('pc_vend',vend);cart.pg=0;render();return}
  const card=t.closest('.card,tr[data-id]');if(card){const id=card.dataset.id;
-  if(t.dataset.act==='ok'){const v=t.checked;edit(it=>{const x=it.find(y=>y.id===id);if(x)x.res=v?'contato':''})}
+  if(t.dataset.act==='ok'){const v=t.checked;setFeito(vend,id,v);edit(it=>{const x=it.find(y=>y.id===id);if(x)x.res=v?'contato':''})}
   if(t.dataset.act==='dia')edit(it=>{const x=it.find(y=>y.id===id);if(x)x.dia=t.value});
   if(t.dataset.act==='res')edit(it=>{const x=it.find(y=>y.id===id);if(x)x.res=t.value});return}
+ if(t.dataset.feito){setFeito(vend,t.dataset.feito,t.checked);const tr=t.closest('tr');if(tr)tr.classList.toggle('done',t.checked);const L=(byV.get(vend)||[]),d=L.filter(c=>isFeito(vend,c.id)).length,b=$('#fprog');if(b)b.innerHTML=progH(d,L.length);return}
  if(t.id==='ccl'){cart.cl=t.value;cart.pg=0;render()}if(t.id==='cfx'){cart.fx=t.value;cart.pg=0;render()}if(t.id==='cuf'){cart.uf=t.value;cart.pg=0;render()}
 });
 let ct;
