@@ -133,6 +133,10 @@ table.agenda td{vertical-align:middle}
 .ck{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;cursor:pointer;min-height:40px;font-weight:700;font-size:14px}
 .ck input{width:20px;height:20px;accent-color:#4f8f1c}
 tr.vis .ck{border-color:#6fae2a;color:#3d6e12}
+.opg{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-bottom:12px}
+.opc{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit}
+.opc b{font-size:22px}.opc span{font-weight:700;font-size:14px}.opc small{color:var(--mut);font-size:12px;line-height:1.3}
+.opc.on{border-color:#4f8f1c;box-shadow:0 0 0 2px #4f8f1c33;background:#f4f9ee}
 tr.done td{background:#f1f8ea}tr.done .ck{border-color:#6fae2a;color:#3d6e12}
 table.agenda tr.vis td{background:color-mix(in srgb,#6fae2a 10%,transparent)}
 @media(max-width:600px){.dtabs{grid-template-columns:repeat(5,minmax(64px,1fr));overflow-x:auto}.dtabs button span{font-size:14px}}
@@ -200,10 +204,18 @@ const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k
 let C=[],V=[],byId=new Map(),byV=new Map();
 let owner=false,readonly=false;
 let vend=ls.get('pc_vend')||'',view='semana',wkMode=ls.get('pc_wk')||'atual',daySel=Math.min(4,Math.max(0,(new Date().getDay()+6)%7)),mesOff=0;
-let planos={},metas={},acomp={},POOL=[],autor=[],poolRes=null,cart={q:'',cl:'',fx:'',uf:'',pg:0,st:''},feitos=new Set();
+let planos={},metas={},acomp={},POOL=[],autor=[],poolRes=null,cart={q:'',cl:'',fx:'',uf:'',pg:0,st:''},feitos=new Set(),op={q:'',uf:'',mot:'',tipo:'',rev:false,hide:true,pg:0},opRes=null,opTot=0,opSum=null,assum=new Map();
 const MK=(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')})();
 function isFeito(v,id){if(feitos.has(v+'|'+id))return true;for(const[k,P]of Object.entries(planos)){if(!k.startsWith(v+'_')||k.slice(v.length+1,v.length+8)!==MK)continue;if((P.itens||[]).some(x=>x.id===id&&x.res==='contato'))return true}return false}
 async function setFeito(v,id,on){const k=v+'|'+id;if(on)feitos.add(k);else feitos.delete(k);const r=on?await sb.from('contatos_mes').upsert({vend:v,mes:MK,cliente:id}):await sb.from('contatos_mes').delete().eq('vend',v).eq('mes',MK).eq('cliente',id);if(r.error)note('Não foi possível salvar a marcação. Tente de novo.')}
+async function loadAssum(){const {data}=await sb.from('assumidos').select('cliente,vend').eq('mes',MK);assum=new Map((data||[]).map(r=>[r.cliente,r.vend]))}
+async function assumir(id,on){if(on){assum.set(id,vend);render();const {error}=await sb.from('assumidos').insert({mes:MK,cliente:id,vend});if(error){await loadAssum();note('Esse cliente já foi assumido por outro vendedor neste mês.');render()}}else{assum.delete(id);render();await sb.from('assumidos').delete().eq('mes',MK).eq('cliente',id)}}
+async function loadOp(){const o=op;note('');let qq=sb.from('oportunidades').select('*',{count:'exact'});
+ if(o.q.length>=3)qq=qq.or(`nome.ilike.%${o.q}%,id.ilike.${o.q}%,mun.ilike.%${o.q}%`);if(o.uf)qq=qq.eq('uf',o.uf);if(o.mot)qq=qq.eq('motivo',o.mot);if(o.tipo)qq=qq.eq('tipo',o.tipo);if(o.rev)qq=qq.not('revenda_cidade','is',null);
+ if(o.hide){const out=[...assum].filter(([c,v])=>v!==vend).map(([c])=>c);if(out.length&&out.length<400)qq=qq.not('id','in',`(${out.map(x=>'"'+x+'"').join(',')})`)}
+ const {data,error,count}=await qq.order('score',{ascending:false}).order('fat',{ascending:false}).order('id').range(o.pg*50,o.pg*50+49);
+ if(error){note('Erro ao carregar oportunidades: '+error.message);opRes=[];render();return}opRes=data||[];opTot=count||0;
+ if(!opSum){const {data:sm}=await sb.from('oportunidades_resumo').select('*');opSum=sm||[]}render()}
 async function loadFeitos(){let all=[],f=0;for(;;){const {data,error}=await sb.from('contatos_mes').select('vend,cliente').eq('mes',MK).range(f,f+999);if(error||!data)break;all=all.concat(data);if(data.length<1000)break;f+=1000}feitos=new Set(all.map(r=>r.vend+'|'+r.cliente))}
 const now=()=>new Date();
 const curMon=()=>{const d=now();return d.getDay()===6||d.getDay()===0?add(monOf(d),7):monOf(d)};
@@ -294,7 +306,7 @@ function header(){
  if(!vend&&owner)vend=V[0]?.cod||'';
  const opts=V.map(v=>`<option value="${esc(v.cod)}"${v.cod===vend?' selected':''}>${esc(v.nome)}</option>`).join('');
  const src=cart.src||'minha',pn=c=>(POOL.find(x=>x.cod===c)||{}).nome;
- $('#who').innerHTML=locked?`<span>Revenda Interna ·</span><select id="selS" aria-label="Carteira"><option value="minha"${src==='minha'?' selected':''}>Minha carteira · ${esc(vName(vend))}</option>${['001646','002475'].filter(pn).map(c=>`<option value="${c}"${src===c?' selected':''}>${esc(pn(c))}</option>`).join('')}</select><span>${src==='minha'?(byV.get(vend)||[]).length+' clientes':''}</span>`
+ $('#who').innerHTML=locked?`<span>Revenda Interna ·</span><select id="selS" aria-label="Carteira"><option value="minha"${src==='minha'?' selected':''}>Minha carteira · ${esc(vName(vend))}</option><option value="oport"${src==='oport'?' selected':''}>Oportunidades · produtores e consumidores</option>${['001646','002475'].filter(pn).map(c=>`<option value="${c}"${src===c?' selected':''}>${esc(pn(c))}</option>`).join('')}</select><span>${src==='minha'?(byV.get(vend)||[]).length+' clientes':''}</span>`
   :`<span>Revenda Interna ·</span><select id="selV" aria-label="Vendedor">${vend?'':'<option value="">Escolha o vendedor</option>'}${opts}</select><span>${vend?(byV.get(vend)||[]).length+' clientes na carteira':''}</span>`;
  const nx=add(curMon(),7),p=prazo(nx),late=now()>p;
  $('#dl').innerHTML=`<small>Plano da semana de ${fdm(nx)} · prazo</small><strong>${late?'Encerrado':'Sexta '+fdm(p)+', 16h'}</strong>`;
@@ -401,8 +413,26 @@ function vPool(src){
  <p style="color:var(--mut);margin:0 0 10px">Clientes adicionados entram no plano da ${wkMode==='atual'?'semana atual':'próxima semana'} (${fdm(w)}).</p>
  ${poolRes===null?(setTimeout(()=>{if(poolRes===null&&cart.src!=='minha')loadPool()},0),'<div class="empty">Carregando clientes…</div>'):`<div class="tbl"><div class="scroll"><table class="stack"><thead><tr><th>Cliente</th><th>Cidade</th><th>Tipo</th><th class="r">Últ. compra</th><th class="r">Compras</th><th class="r">Ticket médio</th><th>Adicionar ao plano</th></tr></thead><tbody>${poolRes.map(r=>`<tr><td><b>${esc(tc(r.nome))}</b><br><span style="color:var(--mut);font-size:13px">${esc(r.id)} · ${esc(r.classe||'')}</span></td><td>${esc(r.mun)}/${esc(r.uf)}</td><td>${esc(r.tipo)}</td><td class="r">${fd(pd(r.ult_compra))}</td><td class="r">${r.n_compras||0}</td><td class="r">${brl.format(+r.ticket||0)}</td><td>${inP.has(r.id)?'<span style="color:var(--mut)">Já no plano</span>':`<div style="display:flex;gap:4px;flex-wrap:wrap">${days.map(d=>`<button class="btn" style="min-height:34px;padding:4px 8px;font-size:13px" data-padd="${esc(r.id)}" data-addd="${dk(d)}">${DN[(d.getDay()+6)%7].slice(0,3)}</button>`).join('')}</div>`}</td></tr>`).join('')||'<tr><td colspan="7" class="empty">Nenhum cliente encontrado.</td></tr>'}</tbody></table></div><div class="pg"><span>${poolTot.toLocaleString('pt-BR')} clientes${cart.pq||cart.puf?' encontrados':''} · página ${(cart.ppg||0)+1} de ${Math.max(1,Math.ceil(poolTot/50))}</span><button class="btn" data-ppg="-1">‹</button><button class="btn" data-ppg="1">›</button></div></div>`}`;
 }
+const MOT=['Janela de recompra','Recuperar (1 a 2 anos)','Alto valor parado','Ativo no ano','Comprou recente','Recuperar (2 a 3 anos)','Cliente fiel antigo'];
+const MOTD={'Janela de recompra':'no prazo em que costuma comprar','Recuperar (1 a 2 anos)':'parou há 1 a 2 anos','Alto valor parado':'ticket alto, parado há 2 a 3 anos','Ativo no ano':'comprou nos últimos 12 meses','Comprou recente':'comprou há pouco, ainda não é hora','Recuperar (2 a 3 anos)':'parou há 2 a 3 anos','Cliente fiel antigo':'comprou 5 vezes ou mais, mas há mais de 3 anos'};
+const MOTC={'Janela de recompra':'background:#e3f1d4;color:#2f5a0c','Recuperar (1 a 2 anos)':'background:#fff1d6;color:#7a4b00','Alto valor parado':'background:#fde3d6;color:#8a3200','Ativo no ano':'background:#e2ecfb;color:#1d4a8a','Comprou recente':'background:#eef0f2;color:#4a5560','Recuperar (2 a 3 anos)':'background:#fff1d6;color:#7a4b00','Cliente fiel antigo':'background:#eef0f2;color:#4a5560'};
+function vOport(){
+ if(!vend)return `<div class="empty">Escolha o vendedor no topo.</div>`;
+ if(opRes===null){setTimeout(()=>{if(opRes===null)loadOp()},0);return '<div class="empty">Carregando oportunidades…</div>'}
+ const w=curW(),days=wDays(w).filter(d=>!FER.has(dk(d))),inP=new Set(getPlan(vend,w).itens.map(x=>x.id)),sm=new Map((opSum||[]).map(r=>[r.motivo,r]));
+ const o=(a,v,l)=>`<option value="${esc(a)}"${a===v?' selected':''}>${esc(l||a)}</option>`;
+ const cards=MOT.filter(m=>sm.has(m)).map(m=>{const r=sm.get(m);return `<button class="opc${op.mot===m?' on':''}" data-omot="${esc(m)}"><b>${(r.n||0).toLocaleString('pt-BR')}</b><span>${esc(m)}</span><small>${esc(MOTD[m])}</small></button>`}).join('');
+ return `<p style="color:var(--mut);margin:0 0 10px">Produtores rurais e consumidores finais das carteiras Geral e Revenda que já compraram Champion, em ordem de prioridade. Clique num grupo para filtrar. Ao assumir um cliente, ele fica com você até o fim do mês e some da lista dos colegas.</p>
+ <div class="opg">${cards}</div>
+ <form id="opF" class="flt" style="grid-template-columns:2fr .6fr 1fr 1.2fr auto"><input id="opq" placeholder="Nome, código ou cidade" value="${esc(op.q)}"><input id="opuf" placeholder="UF" maxlength="2" value="${esc(op.uf)}" style="text-transform:uppercase"><select id="optipo">${o('',op.tipo,'Produtor e consumidor')}${o('Produtor',op.tipo,'Produtor rural')}${o('Cons. final',op.tipo,'Consumidor final')}</select><select id="opmot">${o('',op.mot,'Todos os motivos')}${MOT.map(m=>o(m,op.mot)).join('')}</select><button class="btn pri">Buscar</button></form>
+ <div style="display:flex;gap:16px;flex-wrap:wrap;margin:-4px 0 10px"><label class="ck"><input type="checkbox" id="oprev"${op.rev?' checked':''}> Só com revenda na cidade</label><label class="ck"><input type="checkbox" id="ophide"${op.hide?' checked':''}> Esconder os assumidos por colegas</label></div>
+ <div class="tbl"><div class="scroll"><table class="stack"><thead><tr><th>Cliente</th><th>Cidade</th><th>Por que ligar</th><th class="r">Ticket médio</th><th class="r">Já comprou</th><th>Revenda na cidade</th><th class="r">Prioridade</th><th>Ação</th></tr></thead><tbody>
+ ${opRes.map(r=>{const dono=assum.get(r.id),meu=dono===vend,outro=dono&&!meu;return `<tr${outro?' style="opacity:.55"':''}><td><b>${esc(tc(r.nome))}</b><br><span style="color:var(--mut);font-size:13px">${esc(r.id)} · ${r.tipo==='Produtor'?'Produtor rural':'Consumidor final'}${r.prod_ult?' · últ.: '+esc(tc(r.prod_ult)):''}</span>${r.exclusiva_rf?'<br><span class="tag" style="background:#fde3e3;color:#9a1c1c">Área exclusiva Rural Forte</span>':''}</td><td>${esc(tc(r.mun))}/${esc(r.uf)}</td><td><span class="tag" style="${MOTC[r.motivo]||''}">${esc(r.motivo)}</span><br><span style="font-size:13px;color:var(--mut)">últ. compra ${fd(pd(r.ult_compra))} · ${r.n_compras} compra${r.n_compras>1?'s':''}${r.ciclo?' · a cada '+r.ciclo+' dias':''}</span></td><td class="r">${brl.format(+r.ticket||0)}</td><td class="r">${brl.format(+r.fat||0)}</td><td>${r.revenda_cidade?esc(tc(r.revenda_cidade))+(r.revenda_vend===vend?' <b style="color:#3d6e12">· sua</b>':''):'<span style="color:var(--mut)">—</span>'}</td><td class="r"><b>${r.score}</b></td><td>${outro?`<span style="color:var(--mut)">Com ${esc(vName(dono))}</span>`:`<div style="display:flex;gap:4px;flex-wrap:wrap">${inP.has(r.id)?'<span style="color:var(--mut)">Já no plano</span>':days.map(d=>`<button class="btn" style="min-height:34px;padding:4px 8px;font-size:13px" data-oadd="${esc(r.id)}" data-addd="${dk(d)}">${DN[(d.getDay()+6)%7].slice(0,3)}</button>`).join('')}<button class="btn" style="min-height:34px;padding:4px 8px;font-size:13px${meu?'':';border-color:#4f8f1c;color:#3d6e12'}" data-oas="${esc(r.id)}" data-on="${meu?0:1}">${meu?'Liberar':'Assumir'}</button></div>`}</td></tr>`}).join('')||'<tr><td colspan="8" class="empty">Nenhuma oportunidade com esse filtro.</td></tr>'}
+ </tbody></table></div><div class="pg"><span>${opTot.toLocaleString('pt-BR')} oportunidades · página ${op.pg+1} de ${Math.max(1,Math.ceil(opTot/50))}</span><button class="btn" data-opg="-1">‹</button><button class="btn" data-opg="1">›</button></div></div>`;
+}
 function vCart(){
- const src=cart.src||'minha',seg=`<div class="bar"><div class="seg"><button data-src="minha" class="${src==='minha'?'on':''}">Minha carteira</button>${POOL.map(x=>`<button data-src="${esc(x.cod)}" class="${src===x.cod?'on':''}">${esc(x.nome)}</button>`).join('')}</div></div>`;
+ const src=cart.src||'minha',seg=`<div class="bar"><div class="seg"><button data-src="minha" class="${src==='minha'?'on':''}">Minha carteira</button><button data-src="oport" class="${src==='oport'?'on':''}">Oportunidades · produtores e consumidores</button>${POOL.map(x=>`<button data-src="${esc(x.cod)}" class="${src===x.cod?'on':''}">${esc(x.nome)}</button>`).join('')}</div></div>`;
+ if(src==='oport')return seg+vOport();
  if(src!=='minha')return seg+vPool(src);
  return seg+vCart0();
 }
@@ -477,7 +507,7 @@ async function loadAll(){
  setData(rows);loadedAll=true;
  if(!owner){vend=pf.vend;V=V.filter(v=>v.cod===vend)}else if(!vend||!byV.has(vend))vend=V[0]?.cod||'';
  if(owner)await loadAcessos();
- await loadMetas();await loadAcomp();await loadPlans();await loadFeitos();route();
+ await loadMetas();await loadAcomp();await loadPlans();await loadFeitos();await loadAssum();route();
  clearInterval(syncT);syncT=setInterval(loadPlans,60000);
 }
 async function loadAcomp(){const {data}=await sb.from('acompanhamento').select('*').order('data');acomp={};for(const r of data||[])(acomp[r.vend]||(acomp[r.vend]=[])).push({data:r.data,mes:r.mes,valor:+r.valor||0,visitas:r.visitas||0,pedidos:r.pedidos||0})}
@@ -532,6 +562,7 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
    if(!r.ok){m.textContent=j.erro||'Não foi possível criar a conta.';b.disabled=false;return}
    const {data,error}=await sb.auth.signInWithPassword({email:em,password:pw1});if(error){m.textContent=error.message;b.disabled=false;return}me=data.user;loadAll()}
   else{const {data,error}=await sb.auth.signInWithPassword({email:$('#aE').value.trim(),password:$('#aP').value});if(error){m.textContent='E-mail ou senha incorretos.';b.disabled=false;return}me=data.user;loadAll()}}
+ if(f.id==='opF'){op.q=$('#opq').value.replace(/[,()%*\\]/g,' ').trim();op.uf=$('#opuf').value.trim().toUpperCase();op.tipo=$('#optipo').value;op.mot=$('#opmot').value;op.pg=0;await loadOp();return}
  if(f.id==='poolF'){cart.pq=$('#pq').value.replace(/[,()%*\\]/g,' ').trim();cart.puf=$('#puf').value.trim().toUpperCase();cart.ppg=0;await loadPool();return}
  if(f.id==='aut'){const em=$('#autE').value.trim().toLowerCase(),v=$('#autV').value;if(!em||!v)return;const {error}=await sb.from('autorizados').upsert({email:em,vend:v});if(error){note('Não foi possível autorizar: '+error.message);return}
   const pf=perfis.find(x=>x.email===em);if(pf)await sb.from('perfis').update({vend:v,ativo:true}).eq('user_id',pf.user_id);note('');await loadAcessos();render();return}
@@ -555,7 +586,11 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,tr.
  else if(t.id==='send'){const w=curW(),P=getPlan(vend,w);save(vend,w,P.itens,{status:'enviado',enviadoEm:new Date().toISOString()})}
  else if(t.id==='reset'){const w=curW(),k=planKey(vend,w);delete planos[k];render();await sb.from('planos').delete().eq('vend',vend).eq('semana',dk(w))}
  else if(t.dataset.m){mesOff+=+t.dataset.m;render()}
- else if(t.dataset.src){cart.src=t.dataset.src;poolRes=null;cart.pq='';cart.puf='';cart.ppg=0;render();if(cart.src!=='minha')loadPool()}
+ else if(t.dataset.src){cart.src=t.dataset.src;poolRes=null;cart.pq='';cart.puf='';cart.ppg=0;render();if(cart.src==='oport'){opRes=null;loadOp()}else if(cart.src!=='minha')loadPool()}
+ else if(t.dataset.omot){op.mot=op.mot===t.dataset.omot?'':t.dataset.omot;op.pg=0;opRes=null;render();loadOp()}
+ else if(t.dataset.opg){const np=Math.max(0,Math.min(Math.ceil(opTot/50)-1,op.pg+ +t.dataset.opg));if(np!==op.pg){op.pg=np;loadOp()}}
+ else if(t.dataset.oas){assumir(t.dataset.oas,t.dataset.on==='1')}
+ else if(t.dataset.oadd){const id=t.dataset.oadd,d=t.dataset.addd,r=(opRes||[]).find(x=>x.id===id);if(r)addExtra({...r,vend:r.origem,classe:'',status:''});edit(it=>{if(!it.some(y=>y.id===id))it.push({id,dia:d,res:''})});if(!assum.has(id))assumir(id,true)}
  else if(t.dataset.ppg){cart.ppg=Math.max(0,(cart.ppg||0)+ +t.dataset.ppg);loadPool()}
  else if(t.dataset.padd){const id=t.dataset.padd,d=t.dataset.addd,r=(poolRes||[]).find(x=>x.id===id);if(r)addExtra(r);edit(it=>{if(!it.some(y=>y.id===id))it.push({id,dia:d,res:''})})}
  else if(t.dataset.aurm){const em=t.dataset.aurm;await sb.from('autorizados').delete().eq('email',em);const pf=perfis.find(x=>x.email===em);if(pf)await sb.from('perfis').update({ativo:false}).eq('user_id',pf.user_id);await loadAcessos();render()}
@@ -579,12 +614,13 @@ function curW(){return wkMode==='atual'?curMon():add(curMon(),7)}
 function edit(fn){const w=curW(),P=getPlan(vend,w),it=P.itens.map(x=>({...x}));fn(it);save(vend,w,it)}
 
 document.addEventListener('change',e=>{const t=e.target;
- if(t.id==='selS'){cart.src=t.value;poolRes=null;if(t.value!=='minha'&&view!=='carteira'){location.hash='carteira';return}render();return}
+ if(t.id==='selS'){cart.src=t.value;poolRes=null;opRes=null;if(t.value!=='minha'&&view!=='carteira'){location.hash='carteira';return}render();return}
  if(t.id==='selV'){vend=t.value;ls.set('pc_vend',vend);cart.pg=0;render();return}
  const card=t.closest('.card,tr[data-id]');if(card){const id=card.dataset.id;
   if(t.dataset.act==='ok'){const v=t.checked;setFeito(vend,id,v);edit(it=>{const x=it.find(y=>y.id===id);if(x)x.res=v?'contato':''})}
   if(t.dataset.act==='dia')edit(it=>{const x=it.find(y=>y.id===id);if(x)x.dia=t.value});
   if(t.dataset.act==='res')edit(it=>{const x=it.find(y=>y.id===id);if(x)x.res=t.value});return}
+ if(t.id==='oprev'||t.id==='ophide'){op[t.id==='oprev'?'rev':'hide']=t.checked;op.pg=0;loadOp();return}
  if(t.dataset.feito){setFeito(vend,t.dataset.feito,t.checked);const tr=t.closest('tr');if(tr)tr.classList.toggle('done',t.checked);const L=(byV.get(vend)||[]),d=L.filter(c=>isFeito(vend,c.id)).length,b=$('#fprog');if(b)b.innerHTML=progH(d,L.length);return}
  if(t.id==='ccl'){cart.cl=t.value;cart.pg=0;render()}if(t.id==='cfx'){cart.fx=t.value;cart.pg=0;render()}if(t.id==='cuf'){cart.uf=t.value;cart.pg=0;render()}
 });
