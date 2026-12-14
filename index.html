@@ -203,7 +203,7 @@ const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k
 
 let C=[],V=[],byId=new Map(),byV=new Map();
 let owner=false,readonly=false;
-let vend=ls.get('pc_vend')||'',view='semana',wkMode=ls.get('pc_wk')||'atual',daySel=Math.min(4,Math.max(0,(new Date().getDay()+6)%7)),mesOff=0;
+let vend=ls.get('pc_vend')||'',view='semana',wkMode='atual',daySel=Math.min(4,Math.max(0,(new Date().getDay()+6)%7)),mesOff=0;
 let planos={},metas={},acomp={},POOL=[],autor=[],poolRes=null,cart={q:'',cl:'',fx:'',uf:'',pg:0,st:''},feitos=new Set(),op={q:'',uf:'',mot:'',tipo:'',rev:false,hide:true,pg:0},opRes=null,opTot=0,opSum=null,assum=new Map();
 const MK=(()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')})();
 function isFeito(v,id){if(feitos.has(v+'|'+id))return true;for(const[k,P]of Object.entries(planos)){if(!k.startsWith(v+'_')||k.slice(v.length+1,v.length+8)!==MK)continue;if((P.itens||[]).some(x=>x.id===id&&x.res==='contato'))return true}return false}
@@ -358,7 +358,7 @@ function vSemana(){
  const dsel=wd[daySel],dh=FER.has(dk(dsel)),L=it.filter(x=>x.dia===dk(dsel)).sort((x,y)=>score(byId.get(y.id)||{},now())-score(byId.get(x.id)||{},now()));
  const tabs=`<div class="dtabs">${wd.map((d,i)=>{const n=it.filter(x=>x.dia===dk(d)).length,ho=FER.has(dk(d));return `<button data-day="${i}" class="${i===daySel?'on':''}${cur&&dk(d)===hj?' hj':''}"><span>${cur&&dk(d)===hj?'Hoje':DN[i].slice(0,3)} ${fdm(d)}</span><small class="${false?'low':''}">${ho?'feriado':n+' clientes'}</small></button>`}).join('')}</div>`;
  const cols=tabs+(dh?'<div class="empty">Feriado</div>':`<div class="tbl"><div class="scroll"><table class="stack agenda"><thead><tr><th class="r">#</th><th>Cliente</th><th>Cidade</th><th>Classe · recompra</th><th class="r">Última compra</th><th class="r">Ticket médio</th><th class="r">Em aberto</th>${cur?'<th style="text-align:center">Contato feito</th>':''}</tr></thead><tbody>${L.map((x,i)=>rowH(x,cur,days,i)).join('')||`<tr><td colspan="8" class="empty">Nenhum cliente neste dia.</td></tr>`}</tbody></table></div></div>`);
- return `<div class="bar"><div class="seg"><button data-wk="atual" class="${cur?'on':''}">Agenda desta semana</button><button data-wk="prox" class="${cur?'':'on'}">Planejar a próxima · ${fdm(add(curMon(),7))}</button></div>
+ return `<div class="bar"><div class="seg"><button data-wk="atual" class="${cur?'on':''}">Esta semana · ${fdm(curMon())}</button><button data-wk="prox" class="${cur?'':'on'}">Planejar a próxima · ${fdm(add(curMon(),7))}</button></div>${cur?'':`<div class="wkwarn" style="flex-basis:100%;background:#fff1d6;color:#7a4b00;border-radius:10px;padding:10px 14px;margin-top:8px"><b>Você está vendo o planejamento da PRÓXIMA semana (${fdm(w)} a ${fdm(add(w,4))}).</b> Para ver a agenda de hoje, clique em "Esta semana".</div>`}
  ${cur?'':`<span class="chip ${sk}">${esc(st)}</span>`}
  <div style="display:flex;gap:8px;flex-wrap:wrap">${P.doc&&!cur?'<button class="btn" id="reset">Voltar à sugestão</button>':''}${cur?'':`<button class="btn pri" id="send"${readonly?' disabled':''}>${P.doc&&P.doc.status==='enviado'?'Reenviar plano':'Enviar plano'}</button>`}</div></div>
  ${(()=>{const M=metaSem(vend,w),R=real(vend,w),feitos=it.filter(x=>x.res==='contato').length,vd=R?R.valor:0,mv=M?M.valor:0,gap=mv-vd,pv=mv?Math.min(100,vd/mv*100):0,pc=it.length?Math.min(100,feitos/it.length*100):0,esp=R?MIN_DIA*R.dias:MIN_DIA*days.length;
@@ -582,7 +582,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button,tr.
  if(t.dataset.auth){authScreen(t.dataset.auth);return}
  if(t.id==='esqueci'){$('#aMsg').textContent='Peça ao Wesley um novo link de acesso. Pelo link você cria uma senha nova.';return}
  if(t.id==='cp'){const i=t.previousElementSibling;try{await navigator.clipboard.writeText(i.value);t.textContent='Copiado'}catch(er){i.select()}return}
- if(t.dataset.wk){wkMode=t.dataset.wk;ls.set('pc_wk',wkMode);render()}
+ if(t.dataset.wk){wkMode=t.dataset.wk;render()}
  else if(t.dataset.day){daySel=+t.dataset.day;render()}
  else if(t.dataset.act==='rm'){const id=t.closest('.card,tr[data-id]').dataset.id;edit(it=>{const i=it.findIndex(y=>y.id===id);if(i>=0)it.splice(i,1)})}
  else if(t.dataset.addc){const id=t.dataset.addc,d=t.dataset.addd;edit(it=>{if(!it.some(y=>y.id===id))it.push({id,dia:d,res:''})});const i=wDays(curW()).findIndex(x=>dk(x)===d);if(i>=0)daySel=i;render()}
